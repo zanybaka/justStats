@@ -47,6 +47,12 @@
       "command": "xcodebuild -project \"${workspaceFolder}/justStats.xcodeproj\" -scheme justStats -destination 'platform=macOS' build CODE_SIGNING_ALLOWED=NO && open \"$(xcodebuild -project \"${workspaceFolder}/justStats.xcodeproj\" -scheme justStats -destination 'platform=macOS' -showBuildSettings CODE_SIGNING_ALLOWED=NO | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')/justStats.app\"",
       "problemMatcher": [],
       "dependsOn": []
+    },
+    {
+      "label": "Run (downloaded in /Applications)",
+      "type": "shell",
+      "command": "APP=/Applications/justStats.app; if [[ ! -d \"$APP\" ]]; then echo \"Not found: $APP — install from Releases first.\" >&2; exit 1; fi; if xattr -p com.apple.quarantine \"$APP\" &>/dev/null; then xattr -d com.apple.quarantine \"$APP\"; fi; open \"$APP\"",
+      "problemMatcher": []
     }
   ]
 }
