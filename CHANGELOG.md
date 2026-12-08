@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-08
+
 ### Fixed
 
 - Fixed the popover jumping on the first open after launch. When the largest-files list
@@ -14,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snapped it back under the icon once the list shrank. The popover height is now capped to
   the room under the menu bar (the content scrolls past it), and hidden files no longer eat
   the visible slots, so the list no longer collapses from 15 rows to a handful when the final
-  scan result lands.
+  scan result lands. The footer stays pinned below the scrolling content.
+- The Move-to-Trash confirmation in the largest-files list is now a separate panel with real
+  buttons (bordered Cancel, filled red Move to Trash) that highlight on hover, instead of
+  link-style text that did not look pressable.
 
 ## [1.2.1] - 2026-12-08
 
