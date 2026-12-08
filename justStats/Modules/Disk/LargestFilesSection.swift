@@ -311,6 +311,9 @@ struct LargestFileRow: View {
                 trailingControls
                     .fixedSize()
             }
+            if isConfirmingTrash {
+                confirmPanel
+            }
             if let trashError {
                 LargestFileTrashErrorView(message: trashError)
             }
@@ -342,6 +345,36 @@ struct LargestFileRow: View {
         return isConfirmingTrash ? "\(base), confirm move to Trash" : base
     }
 
+    /// The armed Move-to-Trash prompt, on its own plate beneath the row: the question plus
+    /// real bordered buttons (Cancel, and a filled red destructive one) so they read as
+    /// pressable and light up on hover — plain link-style text did neither.
+    private var confirmPanel: some View {
+        HStack(spacing: 6) {
+            Text("Move to Trash?")
+                .font(.caption)
+                .foregroundStyle(.primary)
+            Spacer(minLength: DiskMetrics.inlineSpacing)
+            Button("Cancel") { onTrashCancel(file.url) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .clickableCursor()
+                .accessibilityLabel("Cancel moving \(file.displayName) to Trash")
+            Button("Move to Trash") { onTrashConfirm(file.url) }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .tint(.red)
+                .clickableCursor()
+                .accessibilityLabel("Confirm moving \(file.displayName) to Trash")
+                .accessibilityHint("Moves the file to the Trash. Recoverable from the Trash.")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(.quaternary)
+        )
+    }
+
     /// The trailing controls: the two-step Trash swaps the whole cluster between its
     /// resting state (Reveal + Trash) and its confirm state (Move to Trash? / Confirm /
     /// Cancel), so the confirm prompt reads as one unit and can't be mistaken for the
@@ -355,24 +388,9 @@ struct LargestFileRow: View {
     @ViewBuilder
     private var trailingControls: some View {
         if isConfirmingTrash {
-            HStack(spacing: DiskMetrics.inlineSpacing) {
-                Text("Move to Trash?")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                Button("Cancel") { onTrashCancel(file.url) }
-                    .buttonStyle(.borderless)
-                    .clickableCursor()
-                    .font(.caption)
-                    .accessibilityLabel("Cancel moving \(file.displayName) to Trash")
-                Button("Move to Trash") { onTrashConfirm(file.url) }
-                    .buttonStyle(.borderless)
-                    .clickableCursor()
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Confirm moving \(file.displayName) to Trash")
-                    .accessibilityHint("Moves the file to the Trash. Recoverable from the Trash.")
-            }
+            // The armed prompt gets its own line beneath the row (`confirmPanel`): inline it
+            // squeezed the file name down to a few characters.
+            EmptyView()
         } else {
             HStack(spacing: DiskMetrics.inlineSpacing) {
                 Button(action: { reveal(file.url) }) {
