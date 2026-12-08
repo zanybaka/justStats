@@ -83,6 +83,7 @@ These make explicit the human-only tails behind earlier `[x]` tasks (UPD-001, UP
 - [~] [REL-006](backlog/tasks/REL-006.md) Hardware/session-dependent manual QA (deferred from REL-003)
 - [x] [REL-007](backlog/tasks/REL-007.md) Cut GitHub Release v1.2.0 and confirm the in-app update from 1.1.0
 - [x] [REL-008](backlog/tasks/REL-008.md) Cut GitHub Release v1.2.1 (icon redraw loop fix)
+- [ ] [REL-009](backlog/tasks/REL-009.md) Cut GitHub Release v1.2.2 and confirm the in-app update from 1.2.1
 
 ## Phase 9 — Post-v1 UX (from live-run feedback 2026-07-05)
 
@@ -126,6 +127,8 @@ Running 0.3.1: the popover needs standard interaction affordances (dismissal, cu
 - [x] [UX-017](backlog/tasks/UX-017.md) Popover must close when clicking another app (Finder, other windows)
 - [x] [UX-018](backlog/tasks/UX-018.md) Exclude Trash from the largest-files list
 - [x] [UX-019](backlog/tasks/UX-019.md) Fix first-launch popover positioning reflow (no crutches)
+- [x] [UX-020](backlog/tasks/UX-020.md) Stop the popover jumping on the first open (height budget, hidden-aware scan limit)
+- [x] [UX-021](backlog/tasks/UX-021.md) Move-to-Trash confirmation: plated panel with real buttons
 
 ## Phase 14 — Branding & doc assets (2026-07-05, before public release)
 
