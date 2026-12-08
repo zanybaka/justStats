@@ -20,6 +20,7 @@ Legend: `- [ ]` open · `- [x]` done · `- [~]` deferred.
 - [x] [ICON-003](backlog/tasks/ICON-003.md) Status item with colored icon, dark-mode and accessibility variants
 - [x] [ICON-004](backlog/tasks/ICON-004.md) Periodic icon refresh timer
 - [x] [ICON-005](backlog/tasks/ICON-005.md) Phase 1 cleanup and quality pass
+- [x] [ICON-006](backlog/tasks/ICON-006.md) Stop the status icon appearance redraw loop
 
 ## Phase 2 — Volume enumeration and popover
 
@@ -81,6 +82,7 @@ These make explicit the human-only tails behind earlier `[x]` tasks (UPD-001, UP
 - [x] [REL-005](backlog/tasks/REL-005.md) Cut first GitHub Release (v1.0.0)
 - [~] [REL-006](backlog/tasks/REL-006.md) Hardware/session-dependent manual QA (deferred from REL-003)
 - [x] [REL-007](backlog/tasks/REL-007.md) Cut GitHub Release v1.2.0 and confirm the in-app update from 1.1.0
+- [x] [REL-008](backlog/tasks/REL-008.md) Cut GitHub Release v1.2.1 (icon redraw loop fix)
 
 ## Phase 9 — Post-v1 UX (from live-run feedback 2026-07-05)
 
