@@ -34,8 +34,13 @@ Distribution model:
      If it still reads `REPLACE_WITH_REAL_SPARKLE_EDDSA_PUBLIC_KEY`, the key
      pair has not been generated yet — do that first, out of band.
    - The **private** key is stored in the **macOS login keychain** (Sparkle's
-     default; item name `https://sparkle-project.org`) and/or an offline backup.
-     **NEVER** paste it into a file in this repo, a commit, an issue, or CI.
+     default; item name `https://sparkle-project.org`).
+   - The **backup** is a Bitwarden item named "Sparkle Private Key (justStats)".
+     To release from another Mac, restore it there with `./generate_keys -f <file>`
+     (see `justStats/Modules/Updates/README-sparkle-integration.md`), then delete
+     the file. Losing both the keychain item and the backup means installed
+     copies can never be updated again.
+   - **NEVER** paste the key into a file in this repo, a commit, an issue, or CI.
    - Verify the public key in `Info.plist` matches the keychain private key:
      ```sh
      ./generate_keys -p   # prints the public key for the stored private key

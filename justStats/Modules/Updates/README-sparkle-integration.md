@@ -74,7 +74,7 @@ carrying a new public key. So back it up.
 ```
 
 Then store the file's contents in a password manager / secure vault (e.g. Bitwarden, Passwords)
-as "justStats Sparkle signing key", and **delete the file** — its contents equal the key:
+as "Sparkle Private Key (justStats)" (the name of the existing Bitwarden item), and **delete the file** — its contents equal the key:
 
 ```sh
 rm ~/sparkle_private_key.txt
