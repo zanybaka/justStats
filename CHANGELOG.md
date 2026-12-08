@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed a runaway menu-bar icon redraw loop that could keep the app near a full CPU
+  core: `NSStatusItem` replication emitted effective-appearance notifications, each
+  notification reassigned freshly rendered images, and that reassignment triggered
+  another replication pass. Rendering is now gated on an actual color-state or
+  light/dark-variant change, with a regression test for spurious appearance
+  notifications.
+
 ## [1.2.0] - 2026-11-25
 
 ### Added

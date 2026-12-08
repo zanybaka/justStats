@@ -146,6 +146,29 @@ final class IconControllerTests: XCTestCase {
         }
     }
 
+    func testSpuriousAppearanceNotificationDoesNotRedrawIcon() {
+        let button = makeButton()
+        button.appearance = NSAppearance(named: .aqua)
+        let controller = IconController(
+            button: button,
+            reader: MockVolumeSpaceReader(result: VolumeSpace(free: 250_000_000_000, total: 500_000_000_000)),
+            thresholdStore: makeStore()
+        )
+        controller.refresh()
+        withExtendedLifetime(controller) {
+            XCTAssertTrue(waitUntil { button.accessibilityLabel()?.contains("OK") == true })
+            let appliedImage = button.image
+            let appliedAlternateImage = button.alternateImage
+            button.willChangeValue(forKey: "effectiveAppearance")
+            button.didChangeValue(forKey: "effectiveAppearance")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertTrue(
+                button.image === appliedImage && button.alternateImage === appliedAlternateImage,
+                "an appearance notification without a light/dark flip must not rebuild or reassign the images"
+            )
+        }
+    }
+
     // MARK: - Periodic refresh timer (ICON-004)
 
     func testPeriodicTimerRefreshesIconWithoutManualRefresh() {

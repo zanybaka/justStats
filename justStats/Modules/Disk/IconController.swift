@@ -51,6 +51,12 @@ final class IconController {
     private let readQueue = DispatchQueue(label: QueueLabels.iconRefresh, qos: .utility)
     private weak var button: NSStatusBarButton?
     private var lastStatus: IconStatus?
+    /// The images last assigned to the status button. `NSStatusItem` replication can
+    /// emit effective-appearance notifications that do not actually flip light/dark;
+    /// reassigning images for those notifications feeds back into another replication
+    /// pass, so identity of the rendered state+variant is the loop-breaker.
+    private var lastRenderedState: DiskState?
+    private var lastRenderedVariantIsDark: Bool?
     /// True while the accessibility label reports "unavailable" after a failed
     /// read; gates repeated failures and forces a label restore on recovery.
     private var isShowingUnavailableLabel = false
@@ -173,6 +179,9 @@ final class IconController {
     private func applyImages(for state: DiskState) {
         guard let button else { return }
         let isDark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        guard state != lastRenderedState || isDark != lastRenderedVariantIsDark else { return }
+        lastRenderedState = state
+        lastRenderedVariantIsDark = isDark
         button.image = renderer.image(
             for: state,
             variant: StatusIconRenderer.Variant(isDark: isDark, isHighlighted: false)
