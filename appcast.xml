@@ -14,6 +14,25 @@
     <description>Update feed for justStats, a native macOS menu bar disk monitor.</description>
     <language>en</language>
     <item>
+      <title>Version 1.2.1</title>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <pubDate>Tue, 08 Dec 2026 23:05:00 +0300</pubDate>
+      <description><![CDATA[
+        <ul>
+          <li>Fix a runaway menu-bar icon redraw loop that could keep the app near a full CPU core.</li>
+        </ul>
+      ]]></description>
+      <enclosure
+        url="https://github.com/zanybaka/justStats/releases/download/v1.2.1/justStats.zip"
+        sparkle:version="11"
+        sparkle:shortVersionString="1.2.1"
+        sparkle:edSignature="jqsYxcujETAg9p9ZHl5vwnPpHp0W06NrUTpOzPj9c3C3hyDALNWUCRvm8yIueRJHW/Z8JgaN7YvQarqHQm4MDw=="
+        length="2226159"
+        type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.2.0</title>
       <sparkle:version>10</sparkle:version>
       <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
