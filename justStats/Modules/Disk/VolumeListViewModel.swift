@@ -586,7 +586,7 @@ final class VolumeListViewModel: ObservableObject {
         largestFilesState = .scanning
         largestFilesScanner.scan(
             volumeURL: url,
-            limit: LargestFilesResult.defaultLimit,
+            limit: Self.largestFilesScanLimit(hiddenCount: hiddenFilesStore.hiddenPaths.count),
             onPartial: { [weak self] partial in
                 self?.applyLargestFilesPartial(partial, forVolumeAt: url, generation: generation)
             },
@@ -691,10 +691,24 @@ final class VolumeListViewModel: ObservableObject {
     /// The subset of `files` the user has NOT hidden — what the section renders. Applied on
     /// every scan/cache delivery and after any hide/unhide so a hidden path never shows,
     /// across popover opens and app launches. Order is preserved (the input is ranked).
+    ///
+    /// Capped at `LargestFilesResult.defaultLimit` *after* filtering. The scan asks for
+    /// `largestFilesScanLimit(hiddenCount:)` files so hidden rows don't eat the visible
+    /// slots: otherwise a user with 12 hidden files saw a progressive partial of 15 rows
+    /// collapse to 3 when the final top-15 (mostly hidden) landed, and the popover height
+    /// jumped tall → short on the first open (cold cache).
     private func visibleLargestFiles(from files: [LargestFile]) -> [LargestFile] {
         let hidden = hiddenFilesStore.hiddenPaths
-        guard !hidden.isEmpty else { return files }
-        return files.filter { !hidden.contains($0.path) }
+        let visible = hidden.isEmpty ? files : files.filter { !hidden.contains($0.path) }
+        return Array(visible.prefix(LargestFilesResult.defaultLimit))
+    }
+
+    /// How many files to ask the scanner for: the visible list size plus one slot per
+    /// hidden path, so after the hidden filter the section can still fill
+    /// `LargestFilesResult.defaultLimit` rows. Keeps the visible row count — and so the
+    /// popover height — the same for a partial and for the final list.
+    nonisolated static func largestFilesScanLimit(hiddenCount: Int) -> Int {
+        LargestFilesResult.defaultLimit + max(0, hiddenCount)
     }
 
     /// Re-publishes the current largest-files list through the hidden filter after the

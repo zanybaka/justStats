@@ -1628,6 +1628,37 @@ final class VolumeListViewModelTests: XCTestCase {
                        "a hidden path is filtered from the progressive partial too")
     }
 
+    /// Hidden rows must not eat visible slots: the scan asks for the default limit plus one
+    /// slot per hidden path, so the final list fills the section just like a progressive
+    /// partial did. Without this a user with 12 hidden files saw 15 rows collapse to 3 when
+    /// the final result landed — the popover jumped tall → short on a cold-cache first open.
+    func testScanLimitReservesOneSlotPerHiddenPath() {
+        let store = MockHiddenFilesStore(hidden: ["/a", "/b", "/c"])
+        let largest = ReplayableLargestFilesScanner()
+        let model = makeModel(internalVolumes: [bootVolume()], deferredVolumes: [],
+                              resolver: MockDeferredVolumeResolver(),
+                              largestFilesScanner: largest, hiddenFilesStore: store)
+        model.load()
+
+        XCTAssertEqual(largest.scanRequests.first?.limit, LargestFilesResult.defaultLimit + 3)
+        XCTAssertEqual(VolumeListViewModel.largestFilesScanLimit(hiddenCount: 0),
+                       LargestFilesResult.defaultLimit)
+    }
+
+    /// The visible list backfills past hidden rows and is capped at the default limit, so
+    /// the visible row count (and popover height) is the same for partial and final lists.
+    func testVisibleListBackfillsPastHiddenRowsAndIsCapped() {
+        let limit = LargestFilesResult.defaultLimit
+        let hiddenFiles = (0..<12).map { largestFile("h\($0).bin", Int64(1_000 - $0)) }
+        let others = (0..<limit + 3).map { largestFile("v\($0).bin", Int64(500 - $0)) }
+        let store = MockHiddenFilesStore(hidden: Set(hiddenFiles.map(\.path)))
+        let (model, _) = modelWithLargestFiles(hiddenFiles + others, hiddenFilesStore: store)
+
+        XCTAssertEqual(model.largestFilesState, .available(Array(others.prefix(limit))),
+                       "12 hidden rows must not shrink the visible list; it is capped at the limit")
+        XCTAssertEqual(model.hiddenLargestFilesCount, 12)
+    }
+
     /// Un-hiding a row restores it to the visible list in its ranked place and clears it
     /// from the hidden set.
     func testUnhideRestoresRowToVisibleList() {

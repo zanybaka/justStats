@@ -198,6 +198,13 @@ final class PopoverController: NSObject, NSPopoverDelegate {
     private func open(relativeTo view: NSView) {
         // Fresh content on every open: no stale SwiftUI state across opens,
         // and VOL-004's enumeration-on-open naturally hooks in here.
+        // Budget the content height from the status item's screen *before* the content is
+        // built: the SwiftUI tree reads it, and scrolls past it rather than growing taller
+        // than the room under the menu bar (where AppKit would push the popover sideways).
+        let screen = view.window?.screen ?? NSScreen.main
+        if let visibleHeight = screen?.visibleFrame.height {
+            PopoverLayout.maxContentHeight = PopoverLayout.maxContentHeight(forVisibleHeight: visibleHeight)
+        }
         let content = makeContentViewController()
         popover.contentViewController = content
         onOpen?()

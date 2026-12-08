@@ -151,71 +151,93 @@ struct VolumeListView: View {
         // Dense, Stats-inspired stack (APPROVED DESIGN DIRECTION): tighter than the
         // outer edge padding so the header, cards, largest-files, and footer read as one
         // compact panel rather than a loosely spaced list.
-        VStack(alignment: .leading, spacing: 10) {
-            VolumeListHeaderView(
-                sortMostFullFirst: $model.sortMostFullFirst,
-                onRefresh: { model.refresh() },
-                onOpenSettings: openSettings
-            )
-            if tabs.showsTabs {
-                PopoverTabPicker(tabs: tabs)
-            }
-            if tabs.selected == .network, let network = tabs.network {
-                NetworkSectionView(model: network)
-            } else {
-                if model.rows.isEmpty {
-                    // Practically unreachable (the boot volume always enumerates),
-                    // but never render an unexplained empty popover.
-                    Text("No volumes found")
-                        .foregroundStyle(.secondary)
-                }
-                // `displayRows` applies the sort toggle over the enumeration order
-                // without disturbing the model's canonical row order (FR9).
-                ForEach(model.displayRows) { row in
-                    switch row {
-                    case .loaded(let volume):
-                        VolumeRowView(
-                            volume: volume,
-                            categoryState: model.categoryStates[volume.mountURL],
-                            thresholdConfiguration: thresholdConfiguration,
-                            openFullDiskAccessSettings: openFullDiskAccessSettings,
-                            ejectControls: ejectControls(for: row)
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 10) {
+                    VolumeListHeaderView(
+                        sortMostFullFirst: $model.sortMostFullFirst,
+                        onRefresh: { model.refresh() },
+                        onOpenSettings: openSettings
+                    )
+                    if tabs.showsTabs {
+                        PopoverTabPicker(tabs: tabs)
+                    }
+                    if tabs.selected == .network, let network = tabs.network {
+                        NetworkSectionView(model: network)
+                    } else {
+                        if model.rows.isEmpty {
+                            // Practically unreachable (the boot volume always enumerates),
+                            // but never render an unexplained empty popover.
+                            Text("No volumes found")
+                                .foregroundStyle(.secondary)
+                        }
+                        // `displayRows` applies the sort toggle over the enumeration order
+                        // without disturbing the model's canonical row order (FR9).
+                        ForEach(model.displayRows) { row in
+                            switch row {
+                            case .loaded(let volume):
+                                VolumeRowView(
+                                    volume: volume,
+                                    categoryState: model.categoryStates[volume.mountURL],
+                                    thresholdConfiguration: thresholdConfiguration,
+                                    openFullDiskAccessSettings: openFullDiskAccessSettings,
+                                    ejectControls: ejectControls(for: row)
+                                )
+                            case .pending(let volume):
+                                PendingVolumeRowView(volume: volume)
+                            case .unavailable(let volume):
+                                UnavailableVolumeRowView(volume: volume, ejectControls: ejectControls(for: row))
+                            }
+                        }
+                        // The largest-files section sits below the volume rows (TECHSPEC §8 layout
+                        // point 3), scoped to the boot volume by default. Renders nothing until a
+                        // volume is scoped (`.idle`). The Move-to-Trash confirm state and any inline
+                        // error come from the model, and the row's Trash actions drive the model's
+                        // confirm-state machine (ACT-002).
+                        LargestFilesSection(
+                            state: model.largestFilesState,
+                            volumeName: model.largestFilesVolumeName,
+                            reveal: revealInFinder,
+                            pendingTrashURL: model.pendingTrashConfirmationURL,
+                            trashErrorMessages: model.trashErrorMessages,
+                            onTrashRequest: { model.requestTrashConfirmation(for: $0) },
+                            onTrashConfirm: { model.confirmTrash(for: $0) },
+                            onTrashCancel: { model.cancelTrashConfirmation(for: $0) },
+                            onHide: { model.hide($0) },
+                            hiddenFiles: model.hiddenLargestFiles,
+                            onUnhide: { model.unhide($0) },
+                            onUnhideAll: { model.clearHiddenFiles() }
                         )
-                    case .pending(let volume):
-                        PendingVolumeRowView(volume: volume)
-                    case .unavailable(let volume):
-                        UnavailableVolumeRowView(volume: volume, ejectControls: ejectControls(for: row))
                     }
                 }
-                // The largest-files section sits below the volume rows (TECHSPEC §8 layout
-                // point 3), scoped to the boot volume by default. Renders nothing until a
-                // volume is scoped (`.idle`). The Move-to-Trash confirm state and any inline
-                // error come from the model, and the row's Trash actions drive the model's
-                // confirm-state machine (ACT-002).
-                LargestFilesSection(
-                    state: model.largestFilesState,
-                    volumeName: model.largestFilesVolumeName,
-                    reveal: revealInFinder,
-                    pendingTrashURL: model.pendingTrashConfirmationURL,
-                    trashErrorMessages: model.trashErrorMessages,
-                    onTrashRequest: { model.requestTrashConfirmation(for: $0) },
-                    onTrashConfirm: { model.confirmTrash(for: $0) },
-                    onTrashCancel: { model.cancelTrashConfirmation(for: $0) },
-                    onHide: { model.hide($0) },
-                    hiddenFiles: model.hiddenLargestFiles,
-                    onUnhide: { model.unhide($0) },
-                    onUnhideAll: { model.clearHiddenFiles() }
-                )
+                // Horizontal padding lives inside the scroll area so row hover highlights that
+                // bleed a few points past the content edge are not clipped by the scroll view.
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+                // Fixed width (TECHSPEC §8); only height is driven by content.
+                .frame(width: PopoverLayout.contentWidth, alignment: .leading)
             }
+            // A ScrollView reports its content height until the cap squeezes it, so short
+            // content still sizes the popover exactly (no scroll, no bounce).
+            .scrollBounceBehavior(.basedOnSize)
             // Integrated footer (UX-009, TECHSPEC §8): version · GitHub · Quit, drawn
             // from the same `AboutInfo`/`AboutInfo.quit` the Settings About section uses
             // — one source of truth. A hairline divider separates it from the content.
-            Divider()
-            VolumeListFooterView(about: about, quit: quit)
+            // Pinned below the scroll area so it never scrolls away with a long list.
+            VStack(alignment: .leading, spacing: 10) {
+                Divider()
+                VolumeListFooterView(about: about, quit: quit)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
         }
-        .padding(12)
-        // Fixed width (TECHSPEC §8); only height is driven by content.
         .frame(width: PopoverLayout.contentWidth, alignment: .leading)
+        // Height budget: a list too tall for the screen scrolls (header and rows; the footer
+        // stays put) instead of growing past it. A popover taller than the room under the
+        // menu bar is shifted sideways by AppKit and then snaps back under the icon once the
+        // content shrinks — the first-open "jump".
+        .frame(maxHeight: PopoverLayout.maxContentHeight)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("justStats disk overview")
     }

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the popover jumping on the first open after launch. When the largest-files list
+  was taller than the screen, AppKit placed the popover to the side of the status icon and
+  snapped it back under the icon once the list shrank. The popover height is now capped to
+  the room under the menu bar (the content scrolls past it), and hidden files no longer eat
+  the visible slots, so the list no longer collapses from 15 rows to a handful when the final
+  scan result lands.
+
 ## [1.2.1] - 2026-12-08
 
 ### Fixed
