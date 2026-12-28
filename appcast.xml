@@ -11,8 +11,27 @@
   <channel>
     <title>justStats</title>
     <link>https://raw.githubusercontent.com/zanybaka/justStats/main/appcast.xml</link>
-    <description>Update feed for justStats, a native macOS menu bar disk monitor.</description>
+    <description>Update feed for justStats, a macOS menu bar monitor for disks, network traffic and memory.</description>
     <language>en</language>
+    <item>
+      <title>Version 1.3.0</title>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <pubDate>Tue, 29 Dec 2026 00:42:27 +0300</pubDate>
+      <description><![CDATA[
+        <ul>
+          <li>Open Memory to see 30 minutes of pressure and swap activity, available RAM and the apps using or gaining the most memory.</li>
+          <li>Enable local alerts for critical pressure or sustained app growth. Send a test alert without filling RAM.</li>
+          <li>Show or quit an app from its row. Force Quit requires confirmation.</li>
+          <li>Reopen your last tab and stop pending disk calculations when the panel closes.</li>
+        </ul>
+      ]]></description>
+      <enclosure url="https://github.com/zanybaka/justStats/releases/download/v1.3.0/justStats.zip"
+                 sparkle:edSignature="LUFuLWbIyq1Yx+9jbATQIyyXLqvllzaIk3CdpBINsF28Ur5rCcmFPrsQLfk82OUaDAfY+nUxA7qkXCWqbJOJDA=="
+                 length="2408787"
+                 type="application/octet-stream"/>
+    </item>
     <item>
       <title>Version 1.2.2</title>
       <sparkle:version>12</sparkle:version>
