@@ -252,8 +252,9 @@ final class SpotlightCategoryScanner: CategoryScanning {
         // NFR4 invariant: Spotlight aggregation never runs on the main thread.
         dispatchPrecondition(condition: .notOnQueue(.main))
         query.disableUpdates()
-        let (bytes, count) = aggregate(query)
+        let result = aggregate(query, generation: generation)
         query.stop()
+        guard let (bytes, count) = result else { return }
         stateQueue.async { [weak self] in
             guard let self else { return }
             guard let scan = self.state.withLock({ $0.current }), scan.generation == generation else { return }
@@ -335,36 +336,43 @@ final class SpotlightCategoryScanner: CategoryScanning {
     /// Runs off-main on the run-loop thread (its caller asserts `.notOnQueue(.main)`), so
     /// the per-item `stat` never touches main; the whole breakdown is cached (UX-002), so
     /// this bounded cost is paid at most once per volume per 5-minute TTL.
-    private func aggregate(_ query: NSMetadataQuery) -> (bytes: Int64, count: Int) {
+    private func aggregate(_ query: NSMetadataQuery, generation: UInt64) -> (bytes: Int64, count: Int)? {
         let count = query.resultCount
-        // Read the in-memory logical size and path for every item (no filesystem I/O),
-        // keeping the index so the stat budget can be spent on the largest items.
-        var items: [(index: Int, logical: Int64, path: String?)] = []
+        // Updates stay disabled until stop(), so indices remain valid across both passes.
+        var items: [(index: Int, logical: Int64)] = []
         items.reserveCapacity(count)
-        for index in 0..<count {
-            guard let item = query.result(at: index) as? NSMetadataItem else { continue }
-            let logical = (item.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value ?? 0
-            let path = item.value(forAttribute: NSMetadataItemPathKey) as? String
-            items.append((index: index, logical: logical, path: path))
+        var total: Int64 = 0
+        for start in stride(from: 0, to: count, by: 128) {
+            guard isCurrent(generation) else { return nil }
+            autoreleasepool {
+                for index in start..<min(start + 128, count) {
+                    guard let item = query.result(at: index) as? NSMetadataItem else { continue }
+                    let logical = (item.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value ?? 0
+                    items.append((index, logical))
+                    total &+= logical
+                }
+            }
         }
-        // Spend the bounded stat budget on the largest-by-logical items, where a sparse
-        // file's over-reporting is concentrated; smaller items keep their logical size.
-        let statBudget = min(items.count, Self.maxOnDiskStats)
-        if statBudget < items.count {
+        guard isCurrent(generation) else { return nil }
+        if items.count > Self.maxOnDiskStats {
             items.sort { $0.logical > $1.logical }
         }
-        var total: Int64 = 0
-        for (offset, entry) in items.enumerated() {
-            // Sum the on-disk (allocated) size for items within the budget, falling back
-            // to logical when the read is unavailable; beyond the budget, sum logical.
-            var bytes = entry.logical
-            if offset < statBudget, let path = entry.path,
-               let onDisk = onDiskSizing.onDiskSizeBytes(of: URL(fileURLWithPath: path)) {
-                bytes = onDisk
+        // Only resolve paths for files that can affect the allocated-size correction.
+        for entry in items.prefix(Self.maxOnDiskStats) {
+            guard isCurrent(generation) else { return nil }
+            autoreleasepool {
+                guard let item = query.result(at: entry.index) as? NSMetadataItem,
+                      let path = item.value(forAttribute: NSMetadataItemPathKey) as? String,
+                      let allocated = onDiskSizing.onDiskSizeBytes(of: URL(fileURLWithPath: path)) else { return }
+                total &+= allocated &- entry.logical
             }
-            total &+= bytes
         }
         return (bytes: total, count: count)
+    }
+
+    // The queued query.stop() cannot run until this callback leaves the same run loop.
+    private func isCurrent(_ generation: UInt64) -> Bool {
+        state.withLock { $0.current?.generation == generation }
     }
 }
 

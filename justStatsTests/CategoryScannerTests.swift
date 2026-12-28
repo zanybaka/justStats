@@ -289,6 +289,44 @@ final class CategoryScannerTests: XCTestCase {
                        "the sparse giant is corrected to on-disk; the small tail sums by logical")
     }
 
+    func testCancellingDuringAggregationStopsFurtherDiskReads() {
+        final class CancellingSizer: OnDiskSizing {
+            weak var scanner: SpotlightCategoryScanner?
+            var reads = 0
+
+            func onDiskSizeBytes(of url: URL) -> Int64? {
+                reads += 1
+                if reads == 1 {
+                    scanner?.cancel()
+                    scanner?.settleForTesting()
+                }
+                return nil
+            }
+        }
+
+        let sizer = CancellingSizer()
+        let finished = expectation(description: "notification handler returned")
+        let item = FakeMetadataItem(size: 10, path: "/test.bin")
+        let query = FakeCategoryQuery(items: Array(repeating: item, count: 500)) {
+            finished.fulfill()
+        }
+        var first = true
+        let scanner = SpotlightCategoryScanner(
+            runLoopThread: SyncRunLoopExecutor(),
+            makeQuery: {
+                defer { first = false }
+                return first ? query : FakeCategoryQuery(items: [])
+            },
+            onDiskSizing: sizer
+        )
+        sizer.scanner = scanner
+        scanner.scan(volumeURL: url("/")) { _ in XCTFail("Cancelled scan delivered results") }
+        withExtendedLifetime(scanner) {
+            wait(for: [finished], timeout: 5)
+            XCTAssertEqual(sizer.reads, 1)
+        }
+    }
+
     // MARK: - On-disk category-sum test helpers
 
     private func fileURL(_ path: String) -> URL { URL(fileURLWithPath: path) }
@@ -333,7 +371,10 @@ final class CategoryScannerTests: XCTestCase {
     private final class FakeCategoryQuery: NSMetadataQuery, @unchecked Sendable {
         let items: [NSMetadataItem]
 
-        init(items: [NSMetadataItem]) {
+        private let afterNotification: (() -> Void)?
+
+        init(items: [NSMetadataItem], afterNotification: (() -> Void)? = nil) {
+            self.afterNotification = afterNotification
             self.items = items
             super.init()
         }
@@ -346,6 +387,7 @@ final class CategoryScannerTests: XCTestCase {
         override func start() -> Bool {
             DispatchQueue.global(qos: .userInitiated).async {
                 NotificationCenter.default.post(name: .NSMetadataQueryDidFinishGathering, object: self)
+                self.afterNotification?()
             }
             return true
         }
