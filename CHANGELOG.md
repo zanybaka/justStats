@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README now loads three screenshots instead of six. Each shows the same tab in light and dark mode side by side. (DOC-004)
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

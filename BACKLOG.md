@@ -185,6 +185,7 @@ sequentially (NET-001 → 005); each is independently testable.
 ## Phase 19. Memory monitoring and release 1.3.0
 
 - [x] [DOC-003](backlog/tasks/DOC-003.md) Refresh the guide and show all three tabs in both appearances
+- [x] [DOC-004](backlog/tasks/DOC-004.md) Show both appearances in one screenshot per tab
 - [x] [MEM-001](backlog/tasks/MEM-001.md) Track memory pressure and app growth in the menu bar
 - [x] [REL-010](backlog/tasks/REL-010.md) Publish justStats 1.3.0 and verify the update feed
 - [x] [SCAN-010](backlog/tasks/SCAN-010.md) Stop category aggregation when the popover closes

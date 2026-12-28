@@ -7,7 +7,7 @@
 # Never allocate a new task id with a suffix <= max_seen for its prefix.
 
 generated = "2026-12-28"
-reason = "new task REL-010 (backlog-store add)"
+reason = "new task DOC-004 (backlog-store add)"
 sources = ["BACKLOG.md", "backlog/tasks/ (filenames)"]
 
 [prefixes.ACT]
@@ -41,10 +41,10 @@ next_free = "DEV-002"
 next_free_num = 2
 
 [prefixes.DOC]
-max_seen = "DOC-003"
-max_seen_num = 3
-next_free = "DOC-004"
-next_free_num = 4
+max_seen = "DOC-004"
+max_seen_num = 4
+next_free = "DOC-005"
+next_free_num = 5
 
 [prefixes.ICON]
 max_seen = "ICON-006"
