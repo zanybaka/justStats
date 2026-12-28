@@ -11,7 +11,7 @@ Reference product: [diskbar.app](https://diskbar.app) (menu bar disk monitor for
 ## Target Users
 
 - Primary: the author, for daily personal use across their own Mac(s) — mixed Apple Silicon / Intel where feasible.
-- Secondary: GitHub open-source consumers who clone/build the app themselves. They are technical enough to accept an unsigned/unnotarized app (Gatekeeper "right-click → Open" friction) since there is no Apple Developer Program membership backing this project.
+- Developers can build from source or follow the [first launch guide](../README.md#install) for the published app.
 
 ## Goals (v1)
 
@@ -147,7 +147,7 @@ Both reference products are general system-monitoring "combines" (CPU/GPU/RAM/di
 ## Risks
 
 - **Gatekeeper friction on unsigned builds** may deter non-technical GitHub users from installing at all. Mitigation: clear README install instructions; consider notarization later if a paid Developer account is obtained.
-- **Sparkle + unnotarized app interaction is unverified** — first launch will still require manual Gatekeeper approval regardless of Sparkle; whether Sparkle-delivered subsequent updates trigger repeated Gatekeeper prompts needs prototyping before relying on it (see Open Questions).
+- A downloaded copy must be moved to Applications in Finder for reliable in-place updates. See TECHSPEC §6 for the Gatekeeper test and REL-010 for the live update check.
 - **Async enumeration correctness** — if external/network volume enumeration isn't properly isolated from the main thread, a hung network mount could still freeze the UI, defeating the "always instantly available" goal (FR1's whole premise).
 - **Scope drift on "great UX"** — without a concrete visual spec, design quality is subjective and could expand indefinitely; treated as a deferred, iterative design task rather than a fixed v1 requirement.
 - **Move to Trash is a destructive action** — even though Trash is recoverable, an accidental click could feel like real data loss to the user. Mitigation: inline confirmation step per FR8; no bulk/multi-select delete in v1.
@@ -165,7 +165,6 @@ Both reference products are general system-monitoring "combines" (CPU/GPU/RAM/di
 Resolved during TECHSPEC (see `docs/techspec.md`): refresh model (shared icon timer and on-demand disk scans), mount/unmount handling (no event listener — relies on lazy compute at open, matching Stats' own proven approach), Full Disk Access flow (lazy, prompted only on incomplete data), category taxonomy default mapping, and appcast/artifact packaging.
 
 Still open:
-- Exact Gatekeeper behavior for Sparkle-delivered updates on an unnotarized app (needs a spike/prototype before relying on it).
 - Exact numeric targets for NFR1 (idle CPU %) and NFR2 (idle memory MB) — to be measured against a real Stats/iStat Menus install on the author's own Mac during implementation, rather than assumed from published marketing figures.
 - Whether the "not indexed" Spotlight state should offer an opt-in on-demand raw scan as a fallback, or only ever show the degraded state (leaning toward the latter for v1 simplicity — confirm during implementation if it feels insufficient).
 

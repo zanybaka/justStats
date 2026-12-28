@@ -186,6 +186,6 @@ sequentially (NET-001 → 005); each is independently testable.
 
 - [x] [DOC-003](backlog/tasks/DOC-003.md) Refresh the guide and show all three tabs in both appearances
 - [x] [MEM-001](backlog/tasks/MEM-001.md) Track memory pressure and app growth in the menu bar
-- [ ] [REL-010](backlog/tasks/REL-010.md) Publish justStats 1.3.0 and verify the update feed
+- [x] [REL-010](backlog/tasks/REL-010.md) Publish justStats 1.3.0 and verify the update feed
 - [x] [SCAN-010](backlog/tasks/SCAN-010.md) Stop category aggregation when the popover closes
 - [x] [UX-022](backlog/tasks/UX-022.md) Restore the last tab and release closed popover memory

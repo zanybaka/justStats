@@ -1,9 +1,8 @@
 # Release Checklist — justStats
 
-Manual, by design (TECHSPEC §6). No release automation in CI. Every release is
-cut by hand following the steps below. justStats is **unsigned** (no Apple
-Developer Program membership); users approve it via Gatekeeper right-click →
-Open on first launch (see README).
+Follow these manual steps for each release (TECHSPEC §6). The app has an ad hoc
+signature and no Apple Developer ID or notarization. See the [first launch
+guide](../README.md#install) for Gatekeeper instructions.
 
 Distribution model:
 - Artifact: a `.zip` of `justStats.app`, attached to a GitHub Release.
@@ -92,9 +91,9 @@ Use `ditto` (preserves the bundle correctly; `zip -r` can mangle symlinks /
 resource forks):
 ```sh
 cd build/release/Build/Products/Release
-ditto -c -k --sequesterRsrc --keepParent justStats.app justStats-X.Y.Z.zip
+ditto -c -k --sequesterRsrc --keepParent justStats.app justStats.zip
 ```
-This produces `justStats-X.Y.Z.zip`.
+Keep the name `justStats.zip` so the README download link works across releases.
 
 When using `scripts/package.sh`, it copies license files into the bundle after
 the build. That breaks the linker adhoc signature; the script re-signs with
@@ -107,34 +106,36 @@ still verify, but Sparkle also checks the nested `.app` code signature).
 Run Sparkle's `sign_update` on the zip. It signs with the private key from the
 keychain — it does NOT reveal the private key:
 ```sh
-./sign_update justStats-X.Y.Z.zip
+./sign_update justStats.zip
 ```
 Output looks like:
 ```
 sparkle:edSignature="a1b2c3…==" length="1234567"
 ```
 Copy BOTH values. `length` is the exact zip byte size; confirm with
-`stat -f%z justStats-X.Y.Z.zip` if you like.
+`stat -f%z justStats.zip` if you like.
 
 ### 5. Create the GitHub Release with the zip asset
 
 Tag `vX.Y.Z` and upload the zip:
 ```sh
-gh release create vX.Y.Z justStats-X.Y.Z.zip \
+git tag -a vX.Y.Z -m "justStats X.Y.Z (B)"
+git push origin refs/tags/vX.Y.Z
+gh release create vX.Y.Z justStats.zip --verify-tag \
   --repo zanybaka/justStats \
   --title "vX.Y.Z" \
   --notes "Release notes here."
 ```
 Note the asset download URL — it will be:
 ```
-https://github.com/zanybaka/justStats/releases/download/vX.Y.Z/justStats-X.Y.Z.zip
+https://github.com/zanybaka/justStats/releases/download/vX.Y.Z/justStats.zip
 ```
 
 ### 6. Add the appcast `<item>`
 
-Edit `appcast.xml` at the repo root. Copy the commented template `<item>`
-block, uncomment it, put it **first** in `<channel>` (newest release first),
-and fill in every placeholder:
+Download the public asset and verify that it matches the signed archive.
+In `appcast.xml`, duplicate the newest item at the start of the channel and
+update these fields in the first copy.
 - `<sparkle:version>` → `B`
 - `<sparkle:shortVersionString>` → `X.Y.Z`
 - `<sparkle:minimumSystemVersion>` → `15.0`
@@ -163,9 +164,10 @@ feed and existing installs will detect the update on their next check.
 
 - In a running older build, trigger **Check for Updates** (Settings) → the
   update should be offered, download, verify the EdDSA signature, and install.
-- Because the app is unsigned, first-launch Gatekeeper behavior on the updated
-  copy is the open risk tracked by **UPD-003** — validate on a real machine
-  before announcing a public release.
+- Verify the relaunched process belongs to the updated bundle. Compare the
+  bundle's build number and executable with the downloaded release.
+- Check the README download link and screenshots. Test first launch separately
+  when distribution or signing changes. See [TECHSPEC §6](techspec.md#6-distribution--update-mechanism).
 
 ---
 

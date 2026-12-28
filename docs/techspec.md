@@ -86,7 +86,7 @@ This is a default, not exhaustively validated — flagged for adjustment once re
 
 ## 6. Distribution & Update Mechanism
 
-- **Code signing:** none (no Apple Developer Program membership) — ad-hoc/unsigned build. Gatekeeper will require a manual right-click → Open on first launch; documented in README.
+- The package uses an ad hoc signature. For the first launch of a downloaded app, follow the [installation guide](../README.md#install).
 - **Update framework:** Sparkle, with a self-generated EdDSA key pair (`generate_keys` tool from Sparkle) — public key embedded in `Info.plist`, private key kept outside the repo (never committed).
 - **Appcast hosting:** `appcast.xml` committed to the repo, served via `https://raw.githubusercontent.com/<org>/justStats/main/appcast.xml`. Updated as part of the release process (manual step, documented in a release checklist).
 - **Release artifact:** `.zip` of the `.app` bundle, attached to a GitHub Release; Sparkle points at the GitHub Release asset URL.
@@ -193,7 +193,6 @@ Sourced from two places only: (a) a technical article on `NSStatusItem` that dir
 ## 10. Assumptions & Open Questions Carried Forward
 
 - Exact idle CPU/memory numbers: measured and pinned in §7 (2026-07-05, Apple Silicon — idle CPU ≈ 0.0%, idle memory ≈ 9.9 MB phys footprint). Remaining open item: the side-by-side comparison against a real exelban/stats install, which is a manual follow-up (Stats is not installed on the measurement machine).
-- Gatekeeper + Sparkle upgrade-flow behavior: unverified, needs a spike before public release (see §6).
 - Category taxonomy (§4) is a first-pass default, expected to be refined once real volumes are tested.
 - Whether an opt-in manual raw-scan fallback is needed for unindexed volumes: deferred, default is to only show the degraded state in v1.
 - Non-template colored icon needs explicit normal/highlighted (and possibly light/dark) variants handled in code, since macOS's automatic template-image adaptation doesn't apply to a real-color icon (see §8) — needs a concrete implementation pass, not fully specified here.

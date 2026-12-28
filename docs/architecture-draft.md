@@ -68,7 +68,7 @@ Full detail and requirement traceability: `docs/techspec.md`.
 | Risk | Mitigation |
 |---|---|
 | Gatekeeper friction on unsigned builds deters non-technical GitHub users | Clear README install instructions; revisit notarization if a paid Developer account is obtained later. |
-| Sparkle + unnotarized-app upgrade behavior is unverified | Spike/prototype the real upgrade flow (two versions, real Gatekeeper test) before relying on it for a public release. |
+| The downloaded app can run from a read-only location | Move it into Applications with Finder before first launch. See TECHSPEC §6. |
 | Hung network volume could still block UI if async isolation is done incorrectly | All non-internal volume calls run off the main thread (`DispatchQueue.global(qos: .utility)`); internal-disk rendering path never depends on their completion. |
 | Move to Trash is a destructive-feeling action | Inline confirmation before every `trashItem` call; no bulk/multi-select delete in v1; uses `FileManager.trashItem` (recoverable), never permanent delete. |
 | Spotlight index gaps on external/network volumes | Explicit "not indexed" UI state instead of silently wrong or empty data; no automatic fallback to an expensive raw scan. |
@@ -84,7 +84,6 @@ Full detail and requirement traceability: `docs/techspec.md`.
 
 ## 7. Open Information Security Questions
 
-- Gatekeeper behavior on Sparkle-delivered updates to an already-approved, unnotarized app — unverified; if updates unexpectedly re-trigger full Gatekeeper blocks (not just a warning), the update UX degrades and needs a fallback message pointing users to manual download.
 - Sparkle private signing key handling: must never be committed to the repo; needs a documented, out-of-band storage location (e.g., local keychain/password manager) since there is no CI secrets vault in scope for this project.
 - Full Disk Access grants the app read access to the user's entire home folder (Mail, Photos, Messages, etc.) for Spotlight queries — scope is broader than disk-space math alone requires; no data leaves the machine (no telemetry/network calls beyond Sparkle + GitHub asset download), but this is worth stating explicitly since it's a meaningful permission for an unsigned, unnotarized third-party binary.
 - Move-to-Trash file actions run with the current user's full filesystem permissions — no additional sandboxing layer (rejected earlier due to no Developer Program membership); relies entirely on the inline confirmation step as the safety control.
@@ -96,7 +95,7 @@ Requesting sign-off to proceed to backlog decomposition and implementation on th
 1. Native Swift, AppKit shell + SwiftUI content, over any cross-platform framework.
 2. Two-tier refresh model (live icon timer only; everything else lazy on-demand) over continuous background polling.
 3. Spotlight-based category/largest-files computation with an explicit degraded state, no raw-scan fallback in v1.
-4. Sparkle-based auto-update without Apple notarization/Developer ID, accepting the associated Gatekeeper friction and the still-unverified upgrade-flow risk (§7).
+4. Sparkle checks signed archives. See TECHSPEC §6 for the first-launch requirements and update tests.
 5. No sandboxing / no Mac App Store distribution for v1.
 
 **Approvals required:** the author (sole author/decision-maker — no formal committee for this project; this document substitutes for one, per the repo's solo-maintainer context).
