@@ -67,3 +67,5 @@ the existing disk popover), a minimal collapsed card with lazy expansion (interf
 connection, top processes), no public IP, and no network work at all while the popover is
 closed — the ADR-002 two-tier shape with the sampler as its only live tier. Tasks run
 sequentially (NET-001 → 005); each is independently testable.
+
+## Phase 19. Memory monitoring and release 1.3.0

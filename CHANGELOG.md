@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
+### Added
+
+- **Memory** shows 30 minutes of pressure and swap activity. Compare free and
+  available RAM, find the largest apps and see which grew fastest. Enable local
+  alerts for critical pressure or sustained growth and send a test notification.
+  Use an app's menu to show it, quit or confirm Force Quit. (MEM-001)
+
+### Changed
+
+- The panel remembers your last tab until quit. After closing, justStats asks
+  macOS to reclaim unused pages and keeps cached disk results. (UX-022)
+- The guide shows Disks, Network and Memory in light and dark mode. (DOC-003)
+
+### Fixed
+
+- Closing the panel interrupts Spotlight category calculations. Only files
+  selected for a size check need a path lookup. (SCAN-010)
+
+### Distribution
+
+- Release 1.3.0 is build 13 for Apple silicon and macOS 15 or later. (REL-010)
+
 ## [1.2.2] - 2026-12-08
 
 ### Fixed
@@ -212,6 +236,8 @@ First feature-complete build: a native macOS menu bar app that monitors disk hea
   justStats alone. A side-by-side comparison with exelban/stats was **not** run
   (Stats is not installed on the build machine) and remains a manual follow-up.
 
+[1.3.0]: https://github.com/zanybaka/justStats/releases/tag/v1.3.0
+[1.2.2]: https://github.com/zanybaka/justStats/releases/tag/v1.2.2
 [1.2.1]: https://github.com/zanybaka/justStats/releases/tag/v1.2.1
 [1.2.0]: https://github.com/zanybaka/justStats/releases/tag/v1.2.0
 [1.1.0]: https://github.com/zanybaka/justStats/releases/tag/v1.1.0

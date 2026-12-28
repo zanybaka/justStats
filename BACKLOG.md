@@ -181,3 +181,11 @@ sequentially (NET-001 → 005); each is independently testable.
 - [x] [NET-006](backlog/tasks/NET-006.md) Pin the open-popover cost of the Network tab on real hardware
 - [c] [NET-007](backlog/tasks/NET-007.md) Popover arrow glitch near full screen height
 - [c] [NET-008](backlog/tasks/NET-008.md) Cut the Network tab's idle cost (about 1% CPU while on screen)
+
+## Phase 19. Memory monitoring and release 1.3.0
+
+- [x] [DOC-003](backlog/tasks/DOC-003.md) Refresh the guide and show all three tabs in both appearances
+- [x] [MEM-001](backlog/tasks/MEM-001.md) Track memory pressure and app growth in the menu bar
+- [ ] [REL-010](backlog/tasks/REL-010.md) Publish justStats 1.3.0 and verify the update feed
+- [x] [SCAN-010](backlog/tasks/SCAN-010.md) Stop category aggregation when the popover closes
+- [x] [UX-022](backlog/tasks/UX-022.md) Restore the last tab and release closed popover memory
