@@ -1,6 +1,6 @@
 # PRD — justStats (macOS menu bar disk monitor)
 
-Status: v1 build-complete (Phases 0-6 shipped; Phase 7 release QA in progress); network monitoring (phase 18) added 2026-11-21. Last updated: 2026-11-21.
+Status: v1 build-complete (Phases 0-6 shipped; Phase 7 release QA in progress); network monitoring (phase 18) added 2026-11-21. Memory monitoring added 2026-12-28.
 
 ## Problem Statement
 
@@ -23,11 +23,10 @@ Reference product: [diskbar.app](https://diskbar.app) (menu bar disk monitor for
 
 ## Non-Goals (v1)
 
-- RAM monitoring (planned v2).
 - A menu bar item or any background work for network monitoring (the network section exists only inside the popover, see Scope Boundary).
 - Whole-volume actions: format, rename, encrypt, etc. — only file-level actions (reveal, trash) and ejecting an external/network volume (FR17) are in scope, see Functional Requirements.
 - S.M.A.R.T./disk health diagnostics.
-- Historical usage graphs or trend tracking over time (only current-state category breakdown, not a timeline).
+- Historical disk usage graphs or disk trend tracking over time (only current-state category breakdown, not a timeline).
 - Low-space push notifications/alerts (only the passive icon color signal).
 - Mac App Store distribution, sandboxing, or Apple notarization (no Developer Program membership available).
 - Localization beyond a single UI language (assumption: English; see Assumptions).
@@ -38,7 +37,7 @@ Reference product: [diskbar.app](https://diskbar.app) (menu bar disk monitor for
 **In scope for v1:**
 - Physical/built-in (internal) disks and volumes — fetched and rendered first, with minimal latency.
 - External (USB/Thunderbolt), network (SMB/AFP/NAS), and other mounted volumes — appended to the same list asynchronously; must never block or delay the internal-disk view.
-- Menu bar status icon, color-coded from the **system/boot volume's** free space only.
+- Menu bar status icon, color-coded from the **system/boot volume's** free space. A separate badge signals memory pressure or rapid growth.
 - Per-volume category breakdown of used space (System / Apps / Media / Other / Free), shown as a visual bar — diskbar.app's signature "what's eating my space" feature.
 - A "largest files" list per volume (top N), with **Reveal in Finder** and **Move to Trash** actions directly from the dropdown.
 - Ability to sort the volume list by fullness (most-full first).
@@ -47,7 +46,9 @@ Reference product: [diskbar.app](https://diskbar.app) (menu bar disk monitor for
 - Sparkle-based auto-update (self-signed EdDSA key, no Apple notarization required).
 - "Reclaimable space" section: a built-in, data-driven catalog of known cleanable items (tool caches, update leftovers) with size and a one-click Clean action; plus a "Copy AI prompt" button for deeper analysis outside the app (FR14–FR16). The app contains no AI and no network calls for this.
 
-- **Network tab** in the existing disk popover (phase 18, owner decisions of 2026-11-21; the popover opens on Disks): live down/up rates with a sparkline and since-boot totals (with a reset), plus lazy Interfaces and Top processes disclosures — Wi-Fi/tunnel/inactive interfaces, Internet status with one ICMP latency echo, local IP, DNS servers, and top processes by traffic via `nettop`. **No menu bar item. No public-IP lookup. No background work while the popover is closed** — the sampler starts only when the Network tab is selected and stops on switching back or on close; each disclosure's reads run only while it is expanded. The only network request is that single ICMP echo per expand/Refresh (the "no network calls except Sparkle" invariant otherwise stands). See TECHSPEC §14.
+- **Network tab** in the existing disk popover (phase 18, owner decisions of 2026-11-21; the first open starts on Disks): live down/up rates with a sparkline and since-boot totals (with a reset), plus lazy Interfaces and Top processes disclosures — Wi-Fi/tunnel/inactive interfaces, Internet status with one ICMP latency echo, local IP, DNS servers, and top processes by traffic via `nettop`. **No menu bar item. No public-IP lookup. No background work while the popover is closed** — the sampler starts only when the Network tab is selected and stops on switching back or on close; each disclosure's reads run only while it is expanded. The only network request is that single ICMP echo per expand/Refresh (the "no network calls except Sparkle" invariant otherwise stands). See TECHSPEC §14.
+
+- **Memory tab** with background growth detection, local alerts and user-initiated app actions (FR19). The popover remembers its selected tab for the current session (FR20).
 
 **Explicitly out of scope for v1:** see Non-Goals above.
 
@@ -67,12 +68,14 @@ Reference product: [diskbar.app](https://diskbar.app) (menu bar disk monitor for
 | FR10 | A Settings window exposes red/yellow thresholds, each configurable as absolute GB or percentage of total capacity. |
 | FR11 | A "Launch at Login" toggle is available in Settings. |
 | FR12 | The app checks for and can install updates via Sparkle, using a self-signed update feed (no Apple Developer ID/notarization dependency). |
-| FR13 | Icon color (FR1) is refreshed by a lightweight periodic background timer (single cheap `statfs` call on the boot volume only). All other data (full volume list, category breakdown, largest files) is computed on demand when the popover opens, plus via an explicit in-popover "Refresh" button — not via continuous background polling. See TECHSPEC for the full rationale. |
+| FR13 | Icon color (FR1) is refreshed by a lightweight periodic background timer (single cheap `statfs` call on the boot volume only). Other disk data (full volume list, category breakdown, largest files) is computed on demand when the popover opens, plus via an explicit in-popover "Refresh" button — not via continuous background polling. See TECHSPEC for the full rationale. |
 | FR14 | The popover has a "Reclaimable space" section listing items from a built-in rule catalog that exist on this Mac and exceed a size floor (default 100 MB): name, size, safety tier (green/yellow). Items are found by fixed rules (known paths or known CLI tools), never by heuristics. Shown only when at least one item is found. No push notifications. |
 | FR15 | Each green-tier item has a **Clean** action that runs after an inline confirmation naming what will happen and the size freed. The action is either deleting a known directory (permanently, not via Trash) or running one fixed command from a compiled-in allowlist (the exact command is shown in the confirmation). Yellow-tier items are listed with an explanation but have no one-click action. Errors are shown in the row. |
 | FR16 | A "Still short on space? Copy AI prompt" action copies an English prompt to the clipboard for use with an external AI assistant. A preview is shown before copying. The prompt carries the volume's free space, the category breakdown, the items from FR14 and a fixed safety preamble (read-only first, confirm before any deletion). The app itself performs no AI calls. |
 | FR17 | External and network volume rows offer an **Eject** button (never the boot volume or internal fixed disks). It unmounts the volume — and, for a multi-volume stick, every volume on the same disk, like Finder — via DiskArbitration, with no admin rights. On success the row leaves the list without reopening the popover. If the system refuses because something is using the volume, an inline panel under the row names the volume and the holder in plain English (a built-in dictionary of known system holders, e.g. Spotlight indexing, Time Machine backup; an unknown holder is shown honestly as the process name and PID) and offers **Retry** and **Force Eject**. Force Eject always warns first that data the holder is writing can be lost. |
-| FR18 | The popover has a **Network** tab (a Disks | Network switch under the header; it always opens on Disks): current down/up rates (arrow + label + color, never color alone), a sparkline of the last 180 real samples (an empty track while none exist), since-boot totals with a Reset button (relabelled "Since reset"), and two independently collapsible disclosures. Sampling runs only while the Network tab is shown. **Interfaces** lazily shows the Wi-Fi row (SSID/channel/RSSI where Location is granted, with its own rate), wired links and busy tunnels with rates, idle tunnels and down interfaces as muted lines, Internet status with one ICMP latency echo, Local IP and DNS servers; **Top processes** shows the apps with the most traffic. Collapsing, switching to Disks or closing the popover stops the respective work. There is no public-IP row and no menu bar item. |
+| FR18 | The popover has a **Network** tab (one of three tabs under the header, with Disks selected on first open): current down/up rates (arrow + label + color, never color alone), a sparkline of the last 180 real samples (an empty track while none exist), since-boot totals with a Reset button (relabelled "Since reset"), and two independently collapsible disclosures. Sampling runs only while the Network tab is shown. **Interfaces** lazily shows the Wi-Fi row (SSID/channel/RSSI where Location is granted, with its own rate), wired links and busy tunnels with rates, idle tunnels and down interfaces as muted lines, Internet status with one ICMP latency echo, Local IP and DNS servers; **Top processes** shows the apps with the most traffic. Collapsing, leaving Network or closing the popover stops the respective work. There is no public-IP row and no menu bar item. |
+| FR19 | The Memory tab shows pressure history, physical and wired RAM, Free RAM beside estimated Available RAM, compression, swap usage, current swap rates and a 30-minute chart of swap reads and writes with interval peaks on hover. Show separate rankings for growth and size. Monitor in the background on the existing disk tick. Highlight growth of 1 GiB within five minutes and warn at 2 GiB sustained. Show a badge for warning or critical pressure and send an authorized local alert on critical pressure or sustained growth. Offer Show, Quit and confirmed Force Quit for regular apps and a link to Activity Monitor. Never terminate automatically. Users can test local notification delivery without changing memory usage. |
+| FR20 | Reopen the last selected tab until the app quits. Start a new session on Disks. Clicking a memory notification opens Memory. Do not restore expanded network details or pending destructive actions. |
 
 ## ADR-Candidate Decisions
 
@@ -102,8 +105,8 @@ These apply to every feature above, not just disk enumeration — added explicit
 
 | # | Requirement |
 |---|---|
-| NFR1 | **Idle CPU usage** must stay at or below the ~1% idle bar publicly reported by exelban/stats for a single active module — justStats ships only one module (disk) in v1, so it must not exceed what Stats spends on disk alone. Exact number to be measured/pinned at techspec stage. |
-| NFR2 | **Idle memory footprint** must be minimized — no numeric target fixed yet (see Open Questions), but the app must stay leaner than a full multi-module combine like Stats/iStat Menus, since v1 monitors only disks. |
+| NFR1 | **Idle CPU usage** must stay at or below the ~1% idle bar publicly reported by exelban/stats for a single active module — keep the same budget with the memory monitor running. Exact number to be measured/pinned at techspec stage. |
+| NFR2 | **Idle memory footprint** must be minimized — no numeric target fixed yet (see Open Questions), but the app must stay leaner than a full multi-module combine like Stats/iStat Menus, including while monitoring memory. |
 | NFR3 | **Cold launch time** (icon appears and is interactive in the menu bar) must be near-instant — perceived as instant by the user, no visible delay or placeholder state before the icon renders. |
 | NFR4 | Category-breakdown and largest-files computation (Spotlight-based, see ADR below) must never regress NFR1–NFR3; if Spotlight is unavailable/unindexed, the app must degrade gracefully (show "not indexed") rather than fall back to an expensive raw scan that violates these budgets. |
 
@@ -159,7 +162,7 @@ Both reference products are general system-monitoring "combines" (CPU/GPU/RAM/di
 
 ## Open Questions
 
-Resolved during TECHSPEC (see `docs/techspec.md`): refresh model (icon-only timer + on-demand full compute), mount/unmount handling (no event listener — relies on lazy compute at open, matching Stats' own proven approach), Full Disk Access flow (lazy, prompted only on incomplete data), category taxonomy default mapping, and appcast/artifact packaging.
+Resolved during TECHSPEC (see `docs/techspec.md`): refresh model (shared icon timer and on-demand disk scans), mount/unmount handling (no event listener — relies on lazy compute at open, matching Stats' own proven approach), Full Disk Access flow (lazy, prompted only on incomplete data), category taxonomy default mapping, and appcast/artifact packaging.
 
 Still open:
 - Exact Gatekeeper behavior for Sparkle-delivered updates on an unnotarized app (needs a spike/prototype before relying on it).

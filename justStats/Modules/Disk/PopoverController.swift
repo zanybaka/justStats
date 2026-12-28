@@ -73,6 +73,8 @@ final class PopoverController: NSObject, NSPopoverDelegate {
     private let removeGlobalClickMonitor: (Any?) -> Void
     /// The live global monitor token while the popover is shown, else nil.
     private var globalClickMonitor: Any?
+    private var pendingRelief: DispatchWorkItem?
+    private let scheduleRelief: (DispatchWorkItem) -> Void
 
     init(
         popover: PopoverPresenting = PopoverController.makeTransientPopover(),
@@ -80,8 +82,12 @@ final class PopoverController: NSObject, NSPopoverDelegate {
         notificationCenter: NotificationCenter = .default,
         installGlobalClickMonitor: @escaping (@escaping () -> Void) -> Any? = PopoverController.installRealGlobalClickMonitor,
         removeGlobalClickMonitor: @escaping (Any?) -> Void = PopoverController.removeRealMonitor,
+        scheduleRelief: @escaping (DispatchWorkItem) -> Void = { work in
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1, execute: work)
+        },
         makeContentViewController: @escaping () -> NSViewController
     ) {
+        self.scheduleRelief = scheduleRelief
         self.popover = popover
         self.uptime = uptime
         self.notificationCenter = notificationCenter
@@ -108,6 +114,7 @@ final class PopoverController: NSObject, NSPopoverDelegate {
     }
 
     deinit {
+        pendingRelief?.cancel()
         if let resignActiveObserver {
             notificationCenter.removeObserver(resignActiveObserver)
         }
@@ -135,6 +142,10 @@ final class PopoverController: NSObject, NSPopoverDelegate {
         } else {
             open(relativeTo: view)
         }
+    }
+
+    func showIfNeeded(relativeTo view: NSView) {
+        if !popover.isShown { open(relativeTo: view) }
     }
 
     /// Programmatically dismisses the popover if it is shown (no-op otherwise).
@@ -183,9 +194,13 @@ final class PopoverController: NSObject, NSPopoverDelegate {
         // otherwise this would nil out a live SwiftUI tree and fire `onClose`
         // against the just-opened session.
         guard !popover.isShown else { return }
-        // Drop the SwiftUI tree so closed-popover memory returns to baseline;
-        // the next open builds a fresh one.
         popover.contentViewController = nil
+        // Give AppKit time to release the view tree. Return unused heap pages
+        // off-main, leaving the scan cache and memory history intact.
+        pendingRelief?.cancel()
+        let work = DispatchWorkItem { _ = malloc_zone_pressure_relief(nil, 0) }
+        pendingRelief = work
+        scheduleRelief(work)
         onClose?()
     }
 
@@ -196,6 +211,8 @@ final class PopoverController: NSObject, NSPopoverDelegate {
     }
 
     private func open(relativeTo view: NSView) {
+        pendingRelief?.cancel()
+        pendingRelief = nil
         // Fresh content on every open: no stale SwiftUI state across opens,
         // and VOL-004's enumeration-on-open naturally hooks in here.
         // Budget the content height from the status item's screen *before* the content is

@@ -107,8 +107,7 @@ struct VolumeListView: View {
     @ObservedObject var model: VolumeListViewModel
 
     /// Which tab is shown, and the Network tab's model. Defaults to a Disks-only popover
-    /// (previews, tests that only exercise the disk list). The popover always opens on
-    /// Disks, so a fresh open never starts any network work.
+    /// (previews, tests that only exercise the disk list).
     @ObservedObject var tabs = PopoverTabsModel(network: nil)
 
     /// The Network tab's model, if the popover has one.
@@ -156,13 +155,18 @@ struct VolumeListView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     VolumeListHeaderView(
                         sortMostFullFirst: $model.sortMostFullFirst,
-                        onRefresh: { model.refresh() },
-                        onOpenSettings: openSettings
+                        onRefresh: {
+                            if tabs.selected == .memory { tabs.memory?.refresh() } else { model.refresh() }
+                        },
+                        onOpenSettings: openSettings,
+                        section: tabs.selected
                     )
                     if tabs.showsTabs {
                         PopoverTabPicker(tabs: tabs)
                     }
-                    if tabs.selected == .network, let network = tabs.network {
+                    if tabs.selected == .memory, let memory = tabs.memory {
+                        MemorySectionView(monitor: memory)
+                    } else if tabs.selected == .network, let network = tabs.network {
                         NetworkSectionView(model: network)
                     } else {
                         if model.rows.isEmpty {
@@ -239,7 +243,7 @@ struct VolumeListView: View {
         // content shrinks — the first-open "jump".
         .frame(maxHeight: PopoverLayout.maxContentHeight)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("justStats disk overview")
+        .accessibilityLabel(tabs.selected == .memory ? "Memory overview" : "justStats disk overview")
     }
 
     /// Eject wiring for a row (VOL-008), or `nil` when the row offers none — the boot
@@ -270,6 +274,7 @@ struct VolumeListHeaderView: View {
     @Binding var sortMostFullFirst: Bool
     let onRefresh: () -> Void
     let onOpenSettings: () -> Void
+    var section: PopoverTab = .disks
 
     var body: some View {
         HStack(spacing: 8) {
@@ -277,27 +282,31 @@ struct VolumeListHeaderView: View {
                 .font(.system(size: DiskMetrics.nameFontSize, weight: .medium))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            Button(action: { sortMostFullFirst.toggle() }) {
-                Image(systemName: sortMostFullFirst
-                    ? "arrow.down.circle.fill"
-                    : "arrow.up.arrow.down.circle")
+            if section == .disks {
+                Button(action: { sortMostFullFirst.toggle() }) {
+                    Image(systemName: sortMostFullFirst
+                        ? "arrow.down.circle.fill"
+                        : "arrow.up.arrow.down.circle")
+                }
+                .hoverIconButtonStyle()
+                .help("Sort by fullness (most full first)")
+                .accessibilityLabel("Sort by fullness")
+                // The toggle's direction is otherwise conveyed only by the icon shape, so
+                // announce the active order as a value — VoiceOver reads it and the on/off
+                // state without the user having to interpret the glyph (no meaning by
+                // color/shape alone, TECHSPEC §9 item 9).
+                .accessibilityValue(sortMostFullFirst ? "Most full first" : "Default order")
+                .accessibilityHint("Toggles sorting volumes by how full they are")
+                .accessibilityAddTraits(sortMostFullFirst ? [.isSelected] : [])
             }
-            .hoverIconButtonStyle()
-            .help("Sort by fullness (most full first)")
-            .accessibilityLabel("Sort by fullness")
-            // The toggle's direction is otherwise conveyed only by the icon shape, so
-            // announce the active order as a value — VoiceOver reads it and the on/off
-            // state without the user having to interpret the glyph (no meaning by
-            // color/shape alone, TECHSPEC §9 item 9).
-            .accessibilityValue(sortMostFullFirst ? "Most full first" : "Default order")
-            .accessibilityHint("Toggles sorting volumes by how full they are")
-            .accessibilityAddTraits(sortMostFullFirst ? [.isSelected] : [])
-            Button(action: onRefresh) {
-                Image(systemName: "arrow.clockwise")
+            if section != .network {
+                Button(action: onRefresh) {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .hoverIconButtonStyle()
+                .help(section == .memory ? "Refresh memory" : "Refresh volumes")
+                .accessibilityLabel("Refresh")
             }
-            .hoverIconButtonStyle()
-            .help("Refresh volumes")
-            .accessibilityLabel("Refresh")
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
             }
@@ -903,15 +912,16 @@ struct UnavailableVolumeRowView: View {
 }
 
 
-/// Segmented Disks | Network switch under the header (only when the Network tab exists).
+/// Only show sections wired by the coordinator.
 struct PopoverTabPicker: View {
     @ObservedObject var tabs: PopoverTabsModel
 
     var body: some View {
         Picker("Section", selection: Binding(get: { tabs.selected }, set: { tabs.select($0) })) {
-            ForEach(PopoverTab.allCases) { Text($0.rawValue).tag($0) }
+            ForEach(tabs.available) { Text($0.rawValue).tag($0) }
         }
         .pickerStyle(.segmented)
+        .clickableCursor()
         .labelsHidden()
         .accessibilityLabel("Popover section")
     }

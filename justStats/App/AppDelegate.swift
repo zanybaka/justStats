@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 
 // `@MainActor`: all `NSApplicationDelegate` callbacks arrive on the main thread,
 // and the delegate owns main-actor-isolated collaborators (the Settings presenter,
@@ -11,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // a deallocated NSStatusItem disappears from the menu bar. The popover
     // controller must also stay retained: the button's target is weak.
     private var statusItem: NSStatusItem?
+    private let memory = MemoryMonitor()
+    private var notifications: MemoryNotifications { memory.notifications }
     private var iconController: IconController?
     private var popoverController: PopoverController?
     private var volumeListCoordinator: VolumeListPopoverCoordinator?
@@ -47,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // One manual refresh so the icon is correct immediately on launch (NFR3),
             // then the fixed 30s icon tier keeps it live (TECHSPEC §3 tier 1).
             controller.refresh()
-            controller.startPeriodicRefresh()
+            controller.startPeriodicRefresh { [weak self] in self?.memory.backgroundTick() }
 
             // Popover tier (TECHSPEC §3 tier 2): click toggles the transient
             // popover; the icon tier above keeps refreshing independently.
@@ -58,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The gear routes here; `openSettings` (below) closes the popover
                 // first so no orphaned popover is left behind the Settings window
                 // (UX-013). `self` is the retained owner of the popover controller.
-                onOpenSettings: { [weak self] in self?.openSettings(nil) }
+                onOpenSettings: { [weak self] in self?.openSettings(nil) }, memory: memory
             )
             volumeListCoordinator = coordinator
             let popover = PopoverController(
@@ -67,6 +70,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.onOpen = { coordinator.popoverDidOpen() }
             popover.onClose = { coordinator.popoverDidClose() }
             popover.attach(to: button)
+            memory.onBadge = { [weak controller] in controller?.setMemoryBadge($0) }
+            memory.onAlert = { [weak self] in self?.notifications.post($0, consumers: $1) }
+            notifications.openMemory = { [weak button] in
+                guard let button else { return }
+                coordinator.showMemory()
+                popover.showIfNeeded(relativeTo: button)
+            }
+            UNUserNotificationCenter.current().delegate = notifications
+            memory.listen()
             popoverController = popover
         }
     }

@@ -1,6 +1,6 @@
 # TECHSPEC — justStats (macOS menu bar disk monitor)
 
-Status: v1 build-complete (Phases 0-6 shipped; Phase 7 release QA in progress). Last updated: 2026-07-05. Traces to `docs/prd.md`.
+Status: v1 build-complete (Phases 0-6 shipped; Phase 7 release QA in progress). Last updated: 2026-12-28. Traces to `docs/prd.md`.
 
 ## 1. Architecture Overview
 
@@ -12,7 +12,8 @@ justStats.app
 ├── Kit (shared helpers: extensions, formatting, UserDefaults wrapper — pattern borrowed from Stats' Kit)
 └── Modules
     ├── Net (phase 18; sampler-on-open, see §14)
-    └── Disk (v1; RAM module added later following the same shape)
+    ├── Memory (shared background tick and live tab, see §15)
+    └── Disk
         ├── IconController   — cheap periodic boot-volume statfs → icon color
         ├── VolumeEnumerator — FileManager + DiskArbitration metadata (on-demand)
         ├── CategoryScanner  — Spotlight (NSMetadataQuery) category + largest-files (on-demand)
@@ -37,19 +38,20 @@ App archetype (per the skill's own taxonomy): **Menu-bar app** — "lives in men
 | FR10 (configurable thresholds) | Plain `UserDefaults` keys: `redThresholdBytes`/`redThresholdPercent`, `yellowThresholdBytes`/`yellowThresholdPercent`, `thresholdMode` (`.absolute`/`.percentage`). No schema versioning (explicit simplicity call). |
 | FR11 (launch at login) | `SMAppService.mainApp.register()` / `.unregister()` (macOS 13+ API) — no helper executable, unlike Stats' legacy pattern. See §5. |
 | FR12 (Sparkle auto-update) | Sparkle framework, self-generated EdDSA key pair, `appcast.xml` served from `raw.githubusercontent.com` on the `main` branch, updated per release. Artifact: `.zip`. See §6. |
-| FR13 (refresh model) | Two-tier: `IconController` timer (icon only) + lazy full compute on popover open + manual "Refresh" button. See §3. |
+| FR13 (refresh model) | Two-tier: `IconController` timer (disk icon and memory) + lazy disk scans on popover open + manual "Refresh" button. See §3. |
 | FR14 (reclaimable section) | `CleanupCatalog` — static table of `CleanupRule` values (id, name, detection, size probe, safety tier, action). `ReclaimableScanner` evaluates rules lazily on popover open, off the main thread, like the other scanners. See §12. |
 | FR15 (Clean action) | `CleanupExecutor` — `.deleteDirectory(URL)` via `FileManager.removeItem` after the guard checks, or `.runCommand(AllowedCommand)` via `Process` with a fixed argv, timeout and no shell. See §12. |
 | FR16 (AI prompt) | `AIPromptBuilder` — pure function producing the English prompt text from scanner output; copied with `NSPasteboard`. See §12. |
 | FR17 (eject volume) | `VolumeEjecting` seam; production `DiskArbitrationVolumeEjector` (`DADiskUnmount` on the whole disk) names the refusing process via the dissenter PID. `VolumeListViewModel` holds per-volume `EjectState` and drops rows on `NSWorkspace.didUnmountNotification`. See §13. |
-| NFR1–NFR4 (performance) | Enforced by design: only one cheap `statfs` call runs continuously; all expensive work (Spotlight queries, full enumeration) is on-demand and off the main thread. See §7. |
+| FR19 (memory) | MemoryMonitor shares the disk timer and listens for pressure transitions. See §15. |
+| NFR1–NFR4 (performance) | The disk and memory checks share one timer. Spotlight queries and full volume enumeration remain on demand. See §7 and §15. |
 
 ## 3. Refresh Model (resolved architecture question)
 
 Two independent data tiers, deliberately decoupled because their cost profiles differ by orders of magnitude:
 
-1. **Icon tier** (must be live without any click — PRD Goal 2): a single lightweight repeating timer (`Timer`/`DispatchSourceTimer`) calls `statfs()` on the boot volume only. Cost: sub-millisecond per tick. Interval: default 30s (tunable constant, not user-facing — no config UI for this, per PRD non-goal on configurable refresh interval).
-2. **Popover tier** (everything else — full volume list, category breakdown, largest files): computed **only** when the popover opens, plus on explicit "Refresh" button press. No background polling for this tier at all.
+1. **Icon tier** (must be live without any click — PRD Goal 2): a single lightweight repeating timer (`Timer`/`DispatchSourceTimer`) calls `statfs()` on the boot volume only. The disk read takes less than a millisecond. Memory sampling shares this timer (§15). Interval: default 30s (tunable constant, not user-facing — no config UI for this, per PRD non-goal on configurable refresh interval).
+2. **Popover tier** (full volume list, category breakdown, largest files): computed **only** when the popover opens, plus on explicit "Refresh" button press. No background polling for this tier at all.
    - Internal volumes: resolved synchronously (fast, local `statfs`) — render immediately.
    - External/network volumes: resolved on `DispatchQueue.global(qos: .utility)`, appended to the UI as each resolves — protects against a hung SMB mount blocking anything.
    - Category breakdown + largest files: `NSMetadataQuery` per volume, also off the main thread, streamed into the UI per volume as results arrive.
@@ -94,7 +96,7 @@ This is a default, not exhaustively validated — flagged for adjustment once re
 
 ## 7. Performance, Reliability, Security
 
-- **NFR1/NFR2 (CPU/memory):** enforced structurally by the two-tier refresh model (§3) — the only continuously-running work is one `statfs` call every ~30s.
+- **NFR1/NFR2 (CPU/memory):** the background timer now covers both disk and memory (§15). The original disk-only measurements below predate that change.
 
   **Pinned baseline — measured on Apple Silicon (2026-07-05).** Environment: Apple M1 Pro, macOS 15.7.5 (24G624), Xcode 26.3; a `-configuration Release` build (`CODE_SIGNING_ALLOWED=NO`), launched via `open`, left to idle, sampled with `ps -o %cpu,rss` and `top -l … -s 1` while nothing but the 30s icon timer was running (no popover opened, no Spotlight/enumeration work). The app is `LSUIElement`, so the pid was found with `pgrep -x justStats`.
 
@@ -272,9 +274,9 @@ The preview dialog shows the full text before it is copied; file paths in the pr
 
 ## 14. Network Monitoring (NET-001…005, phase 18)
 
-Owner decisions of 2026-11-21: **no menu bar item**; the section lives in the existing disk popover, as a **Network tab** (Disks | Network switch under the header; the popover always opens on Disks, so a fresh open never touches the network code); **no public-IP row**; **no network-related work while the popover is closed**. Source mechanics were verified against exelban/stats `Modules/Net/readers.swift` (MIT, read 2026-11-21).
+Owner decisions of 2026-11-21: **no menu bar item**; the section lives in the existing disk popover, as a **Network tab** (tab switch under the header, with Disks selected on first open and session restoration per FR20); **no public-IP row**; **no network-related work while the popover is closed**. Source mechanics were verified against exelban/stats `Modules/Net/readers.swift` (MIT, read 2026-11-21).
 
-**Two-tier note (ADR-002).** The net module keeps the two-tier shape with *sampler-on-open as its only live tier*: there is no icon-tier equivalent, so nothing network-related exists at launch or at idle. `NetSampler` is created idle by `VolumeListPopoverCoordinator`; its timer is created in `start()` when the Network tab is selected (`NetworkSectionViewModel.activate()` via `PopoverTabsModel.select`) and cancelled in `stop()` when the user switches back to Disks or the popover closes (`popoverDidClose`, every close route). The two disclosures — **Interfaces** and **Top processes**, expanded independently — are a third, lazier level: nothing is read until the respective disclosure is expanded, and all of it stops on collapse, tab switch or popover close.
+**Two-tier note (ADR-002).** The net module keeps the two-tier shape with *sampler-on-open as its only live tier*: there is no icon-tier equivalent, so nothing network-related exists at launch or at idle. `NetSampler` is created idle by `VolumeListPopoverCoordinator`; its timer is created in `start()` when the Network tab is selected (`NetworkSectionViewModel.activate()` via `PopoverTabsModel.select`) and cancelled in `stop()` when the user leaves Network or the popover closes (`popoverDidClose`, every close route). The two disclosures — **Interfaces** and **Top processes**, expanded independently — are a third, lazier level: nothing is read until the respective disclosure is expanded, and all of it stops on collapse, tab switch or popover close.
 
 ### 14.1 Layout (`justStats/Modules/Net/`)
 
@@ -310,3 +312,100 @@ While — and only while — the Top processes disclosure is expanded, the Netwo
 ### 14.5 Verification
 
 Unit tests: `NetThroughputTests` (delta/clamp/cutoff/filter/totals/reset, no timer before `start()`), `NetworkSectionTests` (card mapping loaded/empty/reset, chart honesty, coordinator start-on-open/stop-on-close spy, expand/collapse/close spawn-and-terminate spies, one metadata read + one echo per expand/Refresh), `NetworkDetailsTests` (permission → row mapping, down-interface row, lazy Location, cancellation, network-API surface scan), `NettopTests` (parser fixtures, ranking, rates, failure path). SwiftUI's accessibility tree is not materialised without a live AX client, so — as in `RowAccessibilityLabelTests` — the label sources (`NetworkCardContent.accessibilitySummary`, `NetworkDisclosureContent`) are asserted instead of walking the view tree; the visual pass (light/dark; collapsed, expanded, Location-denied, empty-buffer) was rendered through `NSHostingView` to PNG.
+
+## 15. Memory (FR19)
+
+[ADR-008](../ADR/008-monitor-memory-on-icon-ticks.md) extends the live tier of ADR-002. The app installs a Dispatch memory pressure source after attaching the icon. It does no synchronous process enumeration at launch. The existing 30-second timer and wake observer request background readings. The Memory tab samples immediately and every two seconds until tab switch or close. MemoryMonitor coalesces overlapping requests into one pending read and runs system calls in a detached utility task. Local notification clicks reveal Memory. For FR20 the coordinator remembers only the tab for this session. It selects Disks on first open and restores the previous tab before measuring the popover. It defers volume enumeration and Spotlight until the first visit to Disks on each open. Network details stay collapsed. Memory buttons and menus use the shared cursor and hover treatments.
+
+- SystemMemory reads the current pressure level, swap usage and host VM counters. Free RAM excludes speculative pages already included in free_count. Available RAM includes free and file-backed pages as described in §15.6. Wired uses wire_count. All three use the host page size. Swap in and Swap out use differences in swapins and swapouts from the same host_statistics64 call. Multiply page counts by page size and divide by elapsed seconds. These rates describe VM activity. Physical SSD traffic can differ. Zero Swap out means no new pages moved to swap during this interval, even if Swap used remains large. Missing values and counter resets show an unavailable rate. A clock reversal or gap over 90 seconds starts a new series.
+- The reader lists processes of the current user, reads physical footprint and start time with libproc, and skips unreadable entries. It resolves the optional responsibility lookup dynamically. A missing, unknown or newer owner leaves a process separate. Totals include compressed memory and can exceed RAM. Grouping and the list of accessible processes can differ from macOS.
+- MemoryHistory keeps a pressure chart for up to 30 minutes and process samples for five minutes in RAM. Samples are spaced at least 25 seconds apart to tolerate timer drift. Each row compares the same PID and start time with its earliest available baseline in that window. The list shows up to three increases of at least 1 MiB. A separate ranking shows the five largest groups and expands to 20.
+- An increase of 1 GiB highlights the row. At 2 GiB the icon gets a badge. If still elevated after at least 25 seconds of observations, the largest sustained increase can trigger a local alert, limited to one growth notification per five minutes. Warning pressure adds a badge. Critical pressure takes precedence and alerts once per episode. Enable & test asks macOS for permission and sends a local test alert. Test alert repeats the check with a fresh identifier separate from real warnings. The app confirms delivery only after finding that identifier in Notification Center or receiving a click. A successful submission alone leaves delivery unconfirmed. Focus may suppress a banner. Permission denial leaves the badge and tab usable.
+- MemoryApp binds Show, Quit and Force Quit to a regular NSRunningApplication with a bundle identifier. It excludes Finder and this app, verifies PID and start time at execution, and never signals a process group. Only Force Quit has a destructive confirmation. A successful request can still be cancelled in the target app.
+
+Tests in MemoryTests cover pressure transitions, growth persistence, bounded history, grouping, app eligibility and the popover lifecycle.
+
+### 15.1 Release measurements, 2026-12-28
+
+On the same Apple Silicon Mac with 16 GiB RAM, macOS 15.8.3 and Xcode 26.3, compare the pre-change tree at 4a9f6b5 and the Memory build. Build both in Release with ad hoc signing. Use temporary copies with a flushed readiness marker at the end of status-button setup in applicationDidFinishLaunching. The packaged app contains no marker. Suppress scheduled Sparkle checks for both processes.
+
+For launch, measure elapsed time from direct process spawn to the marker. Discard one warm-up per build, then alternate which build goes first in 30 pairs. The median was 216.3 ms before and 218.8 ms after. The middle half ranged from 183 to 273 ms before and 182 to 281 ms after. The 90th percentile was 420 ms for both. Memory took longer in 14 of 30 pairs. This run shows no clear launch regression. It measures repeated process launches with normal system caches, without a reboot or an independent measurement of the first frame on screen.
+
+For background work, launch both binaries together with popovers closed. After eight seconds, record process counters via proc_pid_rusage every 30 seconds. Convert combined user and system ticks using mach_timebase_info, then divide the change by elapsed time for one-core utilization. Measure physical footprint in MiB. The machine was under memory pressure and other work continued during the comparison. The table excludes the measuring process.
+
+| 330 seconds, 11 samples per build | Before | Memory |
+|---|---:|---:|
+| Total CPU time | 49.4 ms | 100.9 ms |
+| Mean CPU, one core | 0.015% | 0.031% |
+| Footprint range | 10.03 to 10.10 MiB | 10.28 to 10.52 MiB |
+| Median footprint | 10.07 MiB | 10.41 MiB |
+| Final footprint | 10.07 MiB | 10.52 MiB |
+
+The monitor adds about 0.016 percentage points of one core and 0.45 MiB at the end of this run. Both builds stay below the 1% idle budget. In a separate 65-second check after warm-up, the packaged app used 0.022% of one core and finished at 10.60 MiB. Longer sessions and battery consumption were outside these measurements.
+
+The initial Memory suite passed 500 tests. The live popover showed process data and a swap-out rate. Closing it stopped the fast timer. A disposable app accepted both quit paths on separate runs. Automated tests exercised alert decisions without creating real memory exhaustion. The direct notification handler opened Memory. Delivery of an authorized macOS banner remains unverified.
+
+
+### 15.2 Reopening Memory
+
+A follow-up Release check used the same live system counters with the popover open. After starting on Disks, four readings on Memory showed 52 to 60 MiB of process footprint. Three reopenings went directly to Memory with live sampling, then stopped the fast timer on close. The closed process measured 53 to 54 MiB after these visits. The fresh idle figures in §15.1 describe a process that has never opened the popover. This short run cannot establish long-term memory behavior.
+
+The follow-up suite passed 505 tests including free-page accounting, session restoration and simulated notification delivery, denial, submission failure and click handling.
+
+### 15.3 Reclaiming unused pages after close
+
+After AppKit confirms dismissal, PopoverController releases the hosting controller and schedules one utility-queue call to [malloc_zone_pressure_relief](https://github.com/apple-oss-distributions/libmalloc/blob/main/include/malloc/malloc.h) after one second. Opening the panel again or destroying the controller cancels pending work. A call that has already started can finish. No repeating timer is added. The allocator can return unused pages, while the app retains the scan cache, tab selection and memory history. Closing the popover cannot restore the pre-UI state of the process.
+
+Release comparison on 2026-12-28 on the same Mac as §15.1. Use temporary builds with identical instrumentation. Start on Disks, select Memory, close it, then reopen Memory eight times in the first pair and six times in the second. Reverse build order between pairs. Measure each process with proc_pid_rusage 1.75 seconds after requesting close. Time the synchronous call that builds the view, measures its layout and calls show, excluding the rest of the animation. Check a weak reference to the hosting controller after each close.
+
+| Measurement per build | Before | With delayed release |
+|---|---:|---:|
+| Median footprint after closing, 16 samples | 50.83 MiB | 39.83 MiB |
+| Footprint range | 48.02 to 53.58 MiB | 37.86 to 48.41 MiB |
+| Median reopen time, 14 samples | 83.92 ms | 79.36 ms |
+| Reopen time range | 65.99 to 97.15 ms | 63.46 to 102.09 ms |
+
+The hosting controller was gone after each close in both builds. The median footprint fell by 11 MiB. Timing ranges overlap, so the comparison shows no clear reopening penalty or proven speedup. The allocator decides how much memory it can return. PopoverControllerTests covers cancellation on reopen and deallocation and ignores stale close callbacks.
+
+### 15.4 Stopping category work after close
+
+SpotlightCategoryScanner used to queue stop() on the run loop that was still processing the results. In one Release trace the callback continued for 7.9 seconds after cancellation. The scanner now checks the active generation every 128 items, before sorting and before each filesystem read. It drains temporary objects between batches and keeps only result indices and logical sizes. With updates disabled, the indices stay valid until the query stops. The scanner reads paths for at most the 4,096 largest items in each category. Unreadable files keep their logical size. A cancelled scan cannot populate the cache with partial totals. CategoryScannerTests cancels a scan during the first size lookup and checks that no further reads occur.
+
+On 2026-12-29, repeat the §15.3 comparison with the one-second allocator cleanup enabled in both builds. Open Disks for two seconds, switch to Memory for 2.4 seconds, then close. Reopen Memory six times per build in the first pair and four times per build in the reverse pair. The hosting controller was released on all 24 closes.
+
+| Release measurement | Previous scanner | Cancellable scanner |
+|---|---:|---:|
+| Median footprint after close, 12 samples per build | 38.19 MiB | 36.72 MiB |
+| Footprint range | 35.77 to 46.91 MiB | 35.21 to 37.58 MiB |
+| Median reopen time, 10 samples per build | 72.73 ms | 74.27 ms |
+| Mean reopen time | 74.74 ms | 73.17 ms |
+| Reopen time range | 63.43 to 90.74 ms | 65.20 to 81.70 ms |
+
+The largest reduction occurred when closing during aggregation. The timing differences were small relative to the spread. These short runs cannot exclude a small change in latency. In a separate snapshot of the previous scanner after close, the footprint tool attributed 27.2 MiB to malloc regions and metadata, 6.1 MiB to data and authentication segments, 3.4 MiB to graphics and 3.1 MiB to other regions. Allocator pages include unused space between live objects. This breakdown measures the process footprint, including compressed or swapped pages.
+
+### 15.5 Swap activity
+
+MemoryHistory keeps the highest valid sampled rate in each direction per pressure point. Sampling every two seconds while visible can reveal shorter bursts than the 30-second background averages. A quiet reading updates the current labels without erasing a peak. A missing or reset counter affects only its own direction. No separate history, timer, extra system call or persistent storage is needed.
+
+Memory renders the two series in one Canvas. Blue bars above the line show swap in and orange bars below show swap out. Both scale to the largest peak in view. The center line marks measured intervals, including idle ones. Hovering over a sample shows both peaks and its age. The chart covers the last 30 minutes of this session, starting over after a gap longer than 90 seconds.
+
+On Apple silicon the pressure point grows from 16 to 24 bytes. At most 73 points fit in the window, so the two series add up to 584 bytes of point data per full history, excluding array capacity and temporary copies. The existing five-minute process readings also gain one optional counter.
+
+Release comparison on 2026-12-29 using the packaged builds before and after the chart. Launch both with the panel closed and scheduled update checks suppressed. Wait eight seconds and read proc_pid_rusage at 0, 30 and 60 seconds. Report CPU as a percentage of one core and average the two footprint readings after the baseline. Reverse launch order in the second pair.
+
+| Background measurement | Before | With chart |
+|---|---:|---:|
+| First pair, CPU | 0.0345% | 0.0419% |
+| First pair, footprint | 10.23 MiB | 10.64 MiB |
+| Reverse pair, CPU | 0.0237% | 0.0245% |
+| Reverse pair, footprint | 10.53 MiB | 10.36 MiB |
+
+The mean difference across these short runs was about 0.004 percentage points of one core and 0.12 MiB. Footprint differences changed sign between pairs. Other applications were active and the system reported memory pressure. These measurements do not establish zero overhead. MemoryTests also exercises an hour of simulated history, counter resets, gaps, idle readings after bursts and the point size limit.
+
+### 15.6 Available RAM
+
+Show Free RAM and Available RAM side by side. The estimate adds external_page_count times the host page size to Free RAM. Apple's [host statistics](https://github.com/apple-oss-distributions/xnu/blob/xnu-11417.140.69/osfmk/kern/host.c#L747-L797) include read-ahead pages in free_count. The kernel [also counts them as file-backed](https://github.com/apple-oss-distributions/xnu/blob/xnu-11417.140.69/osfmk/vm/vm_resident.c#L5541-L5542). Subtracting speculative_count when computing Free RAM counts these pages once in the estimate. Adding inactive pages would count some pages twice. The ≈ symbol marks an estimate. Reclaiming a file-backed page can require disk I/O and an app may need it again.
+
+SystemMemory retains one UInt32 from the existing HOST_VM_INFO64 response. MemoryReading uses 120 bytes per array element on the tested Apple silicon Mac both before and after the change. The visible Memory view computes the estimate. No new timer or system call runs in the background. Failed VM reads leave both values unavailable. Tests cover read-ahead accounting, 4 KiB and 16 KiB pages, zero free pages, missing values and popover width.
+
+On 2026-12-29, compare the packaged app with the preceding swap-chart build as in §15.5. During the first 120-second run, the new process rose from 10.61 to 25.50 MiB between seconds 60 and 90. Its CPU averaged 0.513% versus 0.028% in the previous build. The counters alone cannot identify the cause or confirm the panel stayed closed. In a separate 60-second run with launch order reversed, mean footprint at 30 and 60 seconds was 10.42 MiB before and 10.53 MiB after. CPU was 0.035% and 0.026% of one core respectively. The spike did not repeat. This short comparison cannot rule out intermittent spikes.

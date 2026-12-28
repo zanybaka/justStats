@@ -231,6 +231,23 @@ final class NetworkSectionIntegrationTests: XCTestCase {
         XCTAssertEqual(spy.events, ["start", "stop", "start", "stop"], "close stops the sampler on every route")
     }
 
+    func testReopeningRestoresNetworkButKeepsDisclosuresClosed() throws {
+        let spy = SamplingSpy()
+        let coordinator = makeCoordinator(spy: spy)
+        let first = try XCTUnwrap(coordinator.makeContentViewController() as? NSHostingController<VolumeListView>)
+        coordinator.popoverDidOpen()
+        first.rootView.tabs.select(.network)
+        coordinator.popoverDidClose()
+        let second = try XCTUnwrap(coordinator.makeContentViewController() as? NSHostingController<VolumeListView>)
+        coordinator.popoverDidOpen()
+        XCTAssertEqual(second.rootView.tabs.selected, .network)
+        XCTAssertEqual(second.rootView.network?.isInterfacesExpanded, false)
+        XCTAssertEqual(second.rootView.network?.isProcessesExpanded, false)
+        XCTAssertEqual(spy.events, ["start", "stop", "start"])
+        coordinator.popoverDidClose()
+        XCTAssertEqual(spy.events.last, "stop")
+    }
+
     func testTabsWithoutNetworkModelStayOnDisks() {
         let tabs = PopoverTabsModel(network: nil)
         XCTAssertFalse(tabs.showsTabs)

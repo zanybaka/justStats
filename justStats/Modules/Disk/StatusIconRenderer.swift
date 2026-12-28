@@ -21,7 +21,7 @@ struct StatusIconRenderer {
 
     /// Returns a freshly drawn non-template image for the given state and background.
     /// Colors are resolved at creation time, so draw-time appearance never matters.
-    func image(for state: DiskState, variant: Variant) -> NSImage {
+    func image(for state: DiskState, variant: Variant, memory: MemoryPressure = .normal) -> NSImage {
         let size = NSSize(width: Self.canvasSize, height: Self.canvasSize)
         let palette = Palette(state: state, variant: variant)
         let image = NSImage(size: size, flipped: false) { rect in
@@ -32,6 +32,14 @@ struct StatusIconRenderer {
                 // Red also changes shape (warning triangle + exclamation mark) so the
                 // critical state never relies on hue alone (PRD FR1 correction).
                 Self.drawWarningTriangle(in: rect, palette: palette)
+            }
+            if memory == .warning || memory == .critical {
+                let badge = NSBezierPath(ovalIn: NSRect(x: 10, y: 10, width: 7.5, height: 7.5))
+                (memory == .critical ? NSColor.systemRed : NSColor.systemOrange).setFill()
+                badge.fill()
+                palette.outline.setStroke()
+                badge.lineWidth = 1
+                badge.stroke()
             }
             return true
         }

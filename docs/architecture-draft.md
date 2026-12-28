@@ -2,6 +2,8 @@
 
 Status: draft for review. Last updated: 2026-07-04. Traces to `docs/prd.md` and `docs/techspec.md`.
 
+This draft describes the original disk release. The current [refresh model](techspec.md#3-refresh-model-resolved-architecture-question) includes a Network tab and a Memory tab. [ADR-008](../ADR/008-monitor-memory-on-icon-ticks.md) extends the icon timer to cover memory.
+
 ## 1. Proposed Solution Scope
 
 A native macOS menu bar utility (v1: disk monitoring only; v2 roadmap: RAM, network) that:

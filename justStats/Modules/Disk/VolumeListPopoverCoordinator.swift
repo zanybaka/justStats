@@ -30,23 +30,35 @@ final class VolumeListPopoverCoordinator {
     private var activeModel: VolumeListViewModel?
     /// Network tab (NET-002): builds the per-open section model; nil when not wired (most
     /// coordinator tests), in which case the popover has no tabs. The sampler is *not*
-    /// started on open — only selecting the Network tab starts it, and close stops it.
+    /// started unless Network is selected or restored. Close stops it.
     private let makeNetworkSection: (() -> NetworkSectionViewModel)?
     private var activeNetworkSection: NetworkSectionViewModel?
+    private let memory: MemoryMonitor?
+    private var activeTabs: PopoverTabsModel?
+
+    private var lastTab: PopoverTab = .disks
+
+    func showMemory() {
+        guard memory != nil else { return }
+        lastTab = .memory
+        activeTabs?.select(.memory)
+    }
 
     /// Seam for tests; production uses `init()`. `onOpenSettings` defaults to a
     /// no-op so existing coordinator tests need no change.
     init(
         makeModel: @escaping () -> VolumeListViewModel,
         onOpenSettings: @escaping () -> Void = {},
-        makeNetworkSection: (() -> NetworkSectionViewModel)? = nil
+        makeNetworkSection: (() -> NetworkSectionViewModel)? = nil,
+        memory: MemoryMonitor? = nil
     ) {
+        self.memory = memory
         self.makeModel = makeModel
         self.onOpenSettings = onOpenSettings
         self.makeNetworkSection = makeNetworkSection
     }
 
-    convenience init(onOpenSettings: @escaping () -> Void = {}) {
+    convenience init(onOpenSettings: @escaping () -> Void = {}, memory: MemoryMonitor? = nil) {
         let resolver = DeferredVolumeResolver()
         let scanner = SpotlightCategoryScanner()
         let largestFilesScanner = SpotlightLargestFilesScanner()
@@ -70,7 +82,8 @@ final class VolumeListPopoverCoordinator {
                 )
             },
             onOpenSettings: onOpenSettings,
-            makeNetworkSection: { NetworkSectionViewModel.makeProduction(sampler: netSampler) }
+            makeNetworkSection: { NetworkSectionViewModel.makeProduction(sampler: netSampler) },
+            memory: memory
         )
     }
 
@@ -83,8 +96,12 @@ final class VolumeListPopoverCoordinator {
         activeModel = model
         let network = makeNetworkSection?()
         activeNetworkSection = network
+        let tabs = PopoverTabsModel(network: network, memory: memory)
+        tabs.loadDisks = { [weak model] in model?.load() }
+        tabs.select(lastTab)
+        activeTabs = tabs
         let hosting = NSHostingController(
-            rootView: VolumeListView(model: model, tabs: PopoverTabsModel(network: network), openSettings: onOpenSettings)
+            rootView: VolumeListView(model: model, tabs: tabs, openSettings: onOpenSettings)
         )
         hosting.sizingOptions = [.preferredContentSize]
         return hosting
@@ -93,7 +110,7 @@ final class VolumeListPopoverCoordinator {
     /// `PopoverController.onOpen` hook: fires after the content exists, before
     /// the popover shows — internal rows are already populated when it appears.
     func popoverDidOpen() {
-        activeModel?.load()
+        activeTabs?.loadDisksIfNeeded()
     }
 
     /// `PopoverController.onClose` hook: undelivered resolutions are dropped and
@@ -104,5 +121,8 @@ final class VolumeListPopoverCoordinator {
         // NET-002/003/004: stop the sampler and everything behind the disclosures.
         activeNetworkSection?.invalidate()
         activeNetworkSection = nil
+        if let activeTabs { lastTab = activeTabs.selected }
+        activeTabs?.invalidate()
+        activeTabs = nil
     }
 }

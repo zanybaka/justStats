@@ -63,6 +63,23 @@ final class IconController {
     private var appearanceObservation: NSKeyValueObservation?
     private var timer: DispatchSourceTimer?
     private var wakeObserver: NSObjectProtocol?
+    private var memoryBadge = MemoryPressure.normal
+    private var renderedBadge = MemoryPressure.normal
+
+    func setMemoryBadge(_ badge: MemoryPressure) {
+        guard badge != memoryBadge else { return }
+        memoryBadge = badge
+        applyImages(for: lastStatus?.state ?? .green)
+        updateLabel()
+    }
+
+    private func updateLabel() {
+        let disk = isShowingUnavailableLabel ? IconStatus.unavailableAccessibilityLabel
+            : lastStatus?.accessibilityLabel ?? "Disk status: checking"
+        let extra = memoryBadge == .normal ? "" : ". Memory alert: \(memoryBadge.rawValue)"
+        button?.setAccessibilityLabel(disk + extra)
+        button?.toolTip = extra.isEmpty ? nil : "Open Memory to review usage"
+    }
 
     init(
         button: NSStatusBarButton,
@@ -111,7 +128,7 @@ final class IconController {
     /// from sleep (timers don't fire while the Mac sleeps, so a disk that filled
     /// up overnight is reflected right away instead of a tick later).
     /// Idempotent: repeated calls never create duplicate timers or observers.
-    func startPeriodicRefresh() {
+    func startPeriodicRefresh(onTick: @escaping @MainActor () -> Void = {}) {
         guard timer == nil else { return }
 
         let source = DispatchSource.makeTimerSource(queue: readQueue)
@@ -126,6 +143,7 @@ final class IconController {
         // read; missed ticks are coalesced by the source, never queued up.
         source.setEventHandler { [weak self] in
             self?.readAndApply()
+            DispatchQueue.main.async { onTick() }
         }
         source.activate()
         timer = source
@@ -136,6 +154,7 @@ final class IconController {
             queue: nil
         ) { [weak self] _ in
             self?.refresh()
+            DispatchQueue.main.async { onTick() }
         }
     }
 
@@ -160,7 +179,7 @@ final class IconController {
             // (once — repeated failures must not re-set the same label every tick).
             if !isShowingUnavailableLabel {
                 isShowingUnavailableLabel = true
-                button?.setAccessibilityLabel(IconStatus.unavailableAccessibilityLabel)
+                updateLabel()
             }
             return
         }
@@ -173,24 +192,25 @@ final class IconController {
         if stateChanged {
             applyImages(for: status.state)
         }
-        button?.setAccessibilityLabel(status.accessibilityLabel)
+        updateLabel()
     }
 
     private func applyImages(for state: DiskState) {
         guard let button else { return }
         let isDark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        guard state != lastRenderedState || isDark != lastRenderedVariantIsDark else { return }
+        guard state != lastRenderedState || isDark != lastRenderedVariantIsDark || memoryBadge != renderedBadge else { return }
+        renderedBadge = memoryBadge
         lastRenderedState = state
         lastRenderedVariantIsDark = isDark
         button.image = renderer.image(
             for: state,
-            variant: StatusIconRenderer.Variant(isDark: isDark, isHighlighted: false)
+            variant: StatusIconRenderer.Variant(isDark: isDark, isHighlighted: false), memory: memoryBadge
         )
         // Shown while the item is pressed/open — the system draws a dark selection
         // behind the button, so hand it the high-contrast highlighted variant.
         button.alternateImage = renderer.image(
             for: state,
-            variant: StatusIconRenderer.Variant(isDark: isDark, isHighlighted: true)
+            variant: StatusIconRenderer.Variant(isDark: isDark, isHighlighted: true), memory: memoryBadge
         )
     }
 }

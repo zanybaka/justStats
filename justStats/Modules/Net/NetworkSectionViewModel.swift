@@ -114,27 +114,47 @@ final class NetworkSectionViewModel: ObservableObject {
 enum PopoverTab: String, CaseIterable, Identifiable {
     case disks = "Disks"
     case network = "Network"
+    case memory = "Memory"
     var id: String { rawValue }
 }
 
-/// Which tab the popover shows. Always opens on Disks, so a fresh open never starts any
-/// network work; selecting Network activates the section, leaving it deactivates.
+/// Each open gets a new model. The coordinator restores only the tab selection.
 @MainActor
 final class PopoverTabsModel: ObservableObject {
     @Published private(set) var selected: PopoverTab = .disks
     let network: NetworkSectionViewModel?
 
-    init(network: NetworkSectionViewModel?) {
+    let memory: MemoryMonitor?
+    private var closed = false
+    var loadDisks: (() -> Void)?
+
+    func loadDisksIfNeeded() {
+        guard !closed, selected == .disks else { return }
+        let load = loadDisks
+        loadDisks = nil
+        load?()
+    }
+
+    init(network: NetworkSectionViewModel?, memory: MemoryMonitor? = nil) {
+        self.memory = memory
         self.network = network
     }
 
-    /// The tab picker only exists when the Network tab does.
-    var showsTabs: Bool { network != nil }
+    var available: [PopoverTab] {
+        PopoverTab.allCases.filter { ($0 != .network || network != nil) && ($0 != .memory || memory != nil) }
+    }
+    var showsTabs: Bool { available.count > 1 }
+
+    func invalidate() {
+        closed = true
+        if selected == .memory { memory?.setLive(false) }
+    }
 
     func select(_ tab: PopoverTab) {
-        guard tab != selected else { return }
-        if tab == .network, network == nil { return }
+        guard !closed, tab != selected, available.contains(tab) else { return }
+        memory?.setLive(tab == .memory)
         selected = tab
+        loadDisksIfNeeded()
         if tab == .network { network?.activate() } else { network?.deactivate() }
     }
 }
