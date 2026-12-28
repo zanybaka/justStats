@@ -76,6 +76,45 @@ final class PopoverControllerTests: XCTestCase {
         XCTAssertEqual(presenter.closeCount, 1)
     }
 
+    func testCloseDefersMemoryReliefAndReopeningCancelsIt() throws {
+        let presenter = MockPopoverPresenter()
+        let anchor = NSView()
+        var scheduled: [DispatchWorkItem] = []
+        let controller = PopoverController(popover: presenter, scheduleRelief: { work in
+            XCTAssertNil(presenter.contentViewController)
+            scheduled.append(work)
+        }) { NSViewController() }
+
+        controller.showIfNeeded(relativeTo: anchor)
+        controller.popoverDidClose(didCloseNotification) // Stale close while still shown.
+        XCTAssertTrue(scheduled.isEmpty)
+
+        controller.close()
+        controller.popoverDidClose(didCloseNotification)
+        let first = try XCTUnwrap(scheduled.first)
+        XCTAssertFalse(first.isCancelled)
+        controller.showIfNeeded(relativeTo: anchor)
+        XCTAssertTrue(first.isCancelled)
+
+        controller.close()
+        controller.popoverDidClose(didCloseNotification)
+        XCTAssertEqual(scheduled.count, 2)
+        XCTAssertFalse(try XCTUnwrap(scheduled.last).isCancelled)
+    }
+
+    func testPendingReliefDoesNotOutliveController() throws {
+        let presenter = MockPopoverPresenter()
+        var work: DispatchWorkItem?
+        var controller: PopoverController? = PopoverController(
+            popover: presenter, scheduleRelief: { work = $0 }
+        ) { NSViewController() }
+        controller?.showIfNeeded(relativeTo: NSView())
+        controller?.close()
+        controller?.popoverDidClose(didCloseNotification)
+        controller = nil
+        XCTAssertTrue(try XCTUnwrap(work).isCancelled)
+    }
+
     func testContentIsRecreatedOnEachOpen() {
         let presenter = MockPopoverPresenter()
         let anchor = NSView()
