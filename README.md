@@ -14,9 +14,7 @@ See what's filling your disk, using your connection or taking up RAM from a sing
 Check free space on each volume and see how much storage goes to apps, media and other files. The menu bar icon changes shape and color as your startup disk fills up. Set your own thresholds in GB or percent in Settings.
 
 <p align="center">
-  <img src="docs/images/popover.png" width="46%" alt="Disks in light mode with two volumes, category bars and the largest files on Macintosh HD">
-  &nbsp;
-  <img src="docs/images/popover-dark.png" width="46%" alt="Disks in dark mode with two volumes and file sizes on disk">
+  <img src="docs/images/disks-themes.png" width="94%" alt="Disks in light and dark mode showing two volumes and their largest files">
 </p>
 
 Hover over a large file to reveal it in Finder, hide it from the list or move it to Trash after confirmation. The list uses space occupied on disk when available. Category totals and search results depend on Spotlight indexing.
@@ -26,9 +24,7 @@ Hover over a large file to reveal it in Finder, hide it from the list or move it
 Watch download and upload speeds and check totals since startup. **Reset** starts a new count in justStats. Network sampling stops when you switch tabs or close the panel.
 
 <p align="center">
-  <img src="docs/images/network.png" width="46%" alt="Network in light mode with live rates, Wi-Fi details and traffic by process">
-  &nbsp;
-  <img src="docs/images/network-dark.png" width="46%" alt="Network in dark mode with the throughput graph and both sections expanded">
+  <img src="docs/images/network-themes.png" width="94%" alt="Network in light and dark mode showing throughput, interfaces and traffic by process">
 </p>
 
 Expand **Interfaces** for Wi-Fi signal, local IP, DNS and a latency check. macOS requires Location permission to show the Wi-Fi network name. Expand **Top processes** to find the apps transferring the most data.
@@ -38,9 +34,7 @@ Expand **Interfaces** for Wi-Fi signal, local IP, DNS and a latency check. macOS
 Start with **Memory pressure**. The chart covers the last 30 minutes. **Free RAM** counts unused memory. **Available RAM** includes that free memory and an estimate of what macOS could reclaim from file-backed pages.
 
 <p align="center">
-  <img src="docs/images/memory.png" width="46%" alt="Memory in light mode showing pressure, available RAM, swap rates and the fastest growing apps">
-  &nbsp;
-  <img src="docs/images/memory-dark.png" width="46%" alt="Memory in dark mode with a warning, swap activity and the largest memory consumers">
+  <img src="docs/images/memory-themes.png" width="94%" alt="Memory in light and dark mode showing pressure, swap activity and memory by app">
 </p>
 
 **Swap used** is the space already occupied on disk. **Swap activity** shows how fast pages move back into RAM (blue, above the line) and out to disk (orange, below). Hover over an interval to see both peak rates. Swap out can be zero while Swap used stays high.
