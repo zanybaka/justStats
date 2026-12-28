@@ -30,25 +30,29 @@ push (`.github/workflows/ci.yml`). Manual QA and accessibility checklists live i
 
 ## Architecture
 
-AppKit shell (`NSStatusItem` + `NSPopover`) hosting SwiftUI content. A disk module and a
-network section (`Modules/Net`); the layout leaves room for a RAM module later.
+AppKit shell (`NSStatusItem` + `NSPopover`) hosting SwiftUI content. The first open shows Disks. Later opens restore the last tab until the app quits.
 
-- **Icon tier** — a ~30 s timer does a single `statfs` on the boot volume for the
-  icon color. That's the only always-on work (≈0.0% idle CPU).
-- **Popover tier** — everything else is computed lazily when the popover opens (plus a
+- **Icon tier** checks the boot volume with `statfs` every 30 seconds for the
+  icon color. The same tick also requests a memory sample.
+- **Memory** uses libproc and VM counters, with extra samples for pressure events
+  and a two-second timer while the tab is visible. Both swap directions use
+  the existing VM read and share the 30-minute pressure history.
+  See TECHSPEC §15 and ADR-008.
+- **Disk popover** reads volume details lazily when the popover opens (plus a
   manual Refresh), never on a timer. Internal volumes resolve synchronously; external
   and network volumes stream in off the main thread so a hung mount can't freeze the UI.
 - **Category breakdown & largest files** use Spotlight (`NSMetadataQuery`), not a
   recursive walk. A cascading `kMDItemFSSize > floor` predicate keeps the largest-files
   query fast; sizes are then resolved to **on-disk (allocated)** bytes so sparse files
   (disk images, VM bundles) aren't overstated. Results are cached in memory for 5 minutes.
-- **Network tab** — the popover opens on Disks; the throughput sampler (`sysctl` interface
-  counters, 1 s) runs only while the Network tab is shown, so nothing network-related runs
-  at idle or on a default open. The Interfaces and Top processes disclosures are lazier
-  still: Wi-Fi/DNS/IP reads plus one ICMP echo, and a `nettop` poll, happen only while the
-  respective one is expanded. See TECHSPEC §14.
-- No telemetry. Nothing leaves the machine (the one ICMP echo behind the expanded
-  "Internet" row aside).
+- **Network** reads interface counters once a second while the tab is visible.
+  Expanding Interfaces requests connection metadata and sends a latency probe.
+  Expanding Top processes starts nettop. Closing each section stops its work.
+- The app keeps monitoring data in memory. Sparkle contacts the update feed and
+  downloads releases. There is no telemetry.
+
+For launch, background CPU, memory footprint and reopening measurements, see
+[TECHSPEC §15](docs/techspec.md#15-memory-fr19).
 
 Design docs: [`docs/prd.md`](docs/prd.md), [`docs/techspec.md`](docs/techspec.md),
 [`docs/architecture-draft.md`](docs/architecture-draft.md), and the decision records in
@@ -62,7 +66,8 @@ justStats/
   Kit/            shared helpers (thresholds, byte formatting, layout)
   Modules/
     Disk/         enumeration, Spotlight scanners, cache, views
-    Net/          throughput sampler (on popover open only), network section, nettop processes
+    Memory/       pressure, footprint history, local alerts and app actions
+    Net/          throughput sampler (on Network only), network section, nettop processes
     Settings/     settings window, About section
     Updates/      SoftwareUpdating seam (see auto-update below)
 justStatsTests/   XCTest unit tests
@@ -71,30 +76,14 @@ ADR/              architecture decision records
 scripts/          package.sh (build the .zip), gatekeeper-spike.md
 ```
 
-## Auto-update (Sparkle)
+## Updates and packaging
 
-Sparkle 2.9.4 is linked and embedded (REL-001), so the app uses the real
-`SparkleUpdaterController` and verifies EdDSA signatures at runtime. The signing key is
-generated and its public half is in `Info.plist`; the private key lives only in the login
-keychain. Details — key generation, backup, import/restore, and how the seam works — are in
-[`justStats/Modules/Updates/README-sparkle-integration.md`](justStats/Modules/Updates/README-sparkle-integration.md).
-Auto-update goes live once a signed `appcast.xml` is published (the first release, REL-005).
+Sparkle reads the update feed and public key from Info.plist. It verifies
+each update archive against the EdDSA signature in [appcast.xml](appcast.xml).
+See the [integration notes](justStats/Modules/Updates/README-sparkle-integration.md)
+for key management.
 
-Whether a Sparkle-delivered update re-triggers Gatekeeper on an unsigned app is
-**unverified** — the reproducible spike procedure is in
-[`scripts/gatekeeper-spike.md`](scripts/gatekeeper-spike.md).
-
-## Packaging a release
-
-```sh
-./scripts/package.sh   # Release build → dist/justStats.zip (unsigned)
-```
-
-The full manual release flow (version bump, EdDSA signature, GitHub Release, appcast)
-is in [`docs/release-checklist.md`](docs/release-checklist.md).
-
-## Status
-
-The app is functionally complete and tested. Signing/notarization, the Gatekeeper ×
-Sparkle spike, and the first tagged GitHub release remain manual — tracked in
-[`BACKLOG.md`](BACKLOG.md).
+Run `./scripts/package.sh` to build the Release app, include license notices,
+apply an ad hoc code signature and produce `dist/justStats.zip`. Packaging
+does not publish an update. Follow the [release checklist](docs/release-checklist.md)
+to sign the archive with Sparkle, upload the release and publish the feed.
