@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // a deallocated NSStatusItem disappears from the menu bar. The popover
     // controller must also stay retained: the button's target is weak.
     private var statusItem: NSStatusItem?
-    private let memory = MemoryMonitor()
+    private let memory = MemoryMonitor(systemProcesses: SystemProcessModel())
     private var notifications: MemoryNotifications { memory.notifications }
     private var iconController: IconController?
     private var popoverController: PopoverController?

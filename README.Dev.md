@@ -37,6 +37,8 @@ AppKit shell (`NSStatusItem` + `NSPopover`) hosting SwiftUI content. The first o
 - **Memory** uses libproc and VM counters, with extra samples for pressure events
   and a two-second timer while the tab is visible. Both swap directions use
   the existing VM read and share the 30-minute pressure history.
+  macOS hides the footprint of other users' processes from libproc, so System processes
+  runs `/usr/bin/top` once a minute while the tab is visible.
   See TECHSPEC §15 and ADR-008.
 - **Disk popover** reads volume details lazily when the popover opens (plus a
   manual Refresh), never on a timer. Internal volumes resolve synchronously; external

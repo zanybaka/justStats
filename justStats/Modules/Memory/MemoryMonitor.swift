@@ -7,6 +7,8 @@ import UserNotifications
 final class MemoryMonitor: ObservableObject {
     @Published private(set) var snapshot: MemorySnapshot?
     let notifications = MemoryNotifications()
+    /// Nil in tests that do not need it, so they never start `top`.
+    let systemProcesses: SystemProcessModel?
     private var history = MemoryHistory()
     private var timer: Timer?
     private var events: DispatchSourceMemoryPressure?
@@ -17,7 +19,9 @@ final class MemoryMonitor: ObservableObject {
     var onAlert: (MemorySnapshot.Alert, [MemoryConsumer]) -> Void = { _, _ in }
     var isLive: Bool { timer != nil }
 
-    init(read: @escaping @Sendable () -> MemoryReading = { SystemMemory.read() }) {
+    init(systemProcesses: SystemProcessModel? = nil,
+         read: @escaping @Sendable () -> MemoryReading = { SystemMemory.read() }) {
+        self.systemProcesses = systemProcesses
         self.read = read
     }
 
@@ -33,7 +37,11 @@ final class MemoryMonitor: ObservableObject {
         guard live != isLive else { return }
         timer?.invalidate()
         timer = nil
-        guard live else { return }
+        guard live else {
+            systemProcesses?.stop()
+            return
+        }
+        systemProcesses?.start()
         refresh()
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }

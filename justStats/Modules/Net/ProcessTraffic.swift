@@ -53,24 +53,39 @@ struct NettopProcessRunner: NettopRunning {
 
     func run() async throws -> String {
         guard FileManager.default.isExecutableFile(atPath: Self.executable) else { throw NettopError.unavailable }
-        let invocation = NettopInvocation()
+        return try await ToolInvocation.run(Self.executable, arguments: Self.arguments,
+                                            environment: ["NSUnbufferedIO": "YES"], timeout: Self.timeoutSeconds)
+    }
+}
+
+/// One run of a system tool (`nettop`, `top`) and the continuation waiting on it;
+/// resumes exactly once. Task cancellation terminates the process.
+final class ToolInvocation: @unchecked Sendable {
+    private let lock = NSLock()
+    private let process = Process()
+    private var continuation: CheckedContinuation<String, Error>?
+    private var finished = false
+    private var cancelled = false
+    private let timeout: TimeInterval
+
+    private init(_ executable: String, arguments: [String], environment: [String: String], timeout: TimeInterval) {
+        self.timeout = timeout
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+    }
+
+    static func run(_ executable: String, arguments: [String], environment: [String: String] = [:],
+                    timeout: TimeInterval) async throws -> String {
+        let invocation = ToolInvocation(executable, arguments: arguments, environment: environment, timeout: timeout)
         return try await withTaskCancellationHandler {
             try await invocation.start()
         } onCancel: {
             invocation.terminate(reason: CancellationError())
         }
     }
-}
 
-/// One nettop process and the continuation waiting on it; resumes exactly once.
-private final class NettopInvocation: @unchecked Sendable {
-    private let lock = NSLock()
-    private let process = Process()
-    private var continuation: CheckedContinuation<String, Error>?
-    private var finished = false
-    private var cancelled = false
-
-    func start() async throws -> String {
+    private func start() async throws -> String {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
             lock.lock()
             if cancelled {
@@ -81,11 +96,6 @@ private final class NettopInvocation: @unchecked Sendable {
             self.continuation = continuation
             lock.unlock()
 
-            process.executableURL = URL(fileURLWithPath: NettopProcessRunner.executable)
-            process.arguments = NettopProcessRunner.arguments
-            var environment = ProcessInfo.processInfo.environment
-            environment["NSUnbufferedIO"] = "YES"
-            process.environment = environment
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = FileHandle.nullDevice
@@ -95,7 +105,7 @@ private final class NettopInvocation: @unchecked Sendable {
                 finish(.failure(NettopError.unavailable))
                 return
             }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + NettopProcessRunner.timeoutSeconds) { [self] in
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { [self] in
                 terminate(reason: NettopError.timedOut)
             }
             DispatchQueue.global(qos: .utility).async { [self] in
@@ -110,13 +120,14 @@ private final class NettopInvocation: @unchecked Sendable {
         }
     }
 
-    func terminate(reason: Error) {
+    private func terminate(reason: Error) {
         lock.lock()
         cancelled = cancelled || reason is CancellationError
         let running = process.isRunning && !finished
         lock.unlock()
-        if running { process.terminate() }
+        // Report the reason first: the dying process would otherwise race it with `.failed`.
         finish(.failure(reason))
+        if running { process.terminate() }
     }
 
     private func finish(_ result: Result<String, Error>) {

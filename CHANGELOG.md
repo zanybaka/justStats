@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Memory** now lists **System processes**. See when WindowServer or another process
+  outside your account holds a lot of memory. The list refreshes once a minute while the
+  tab is open. (MEM-002)
+
 ### Changed
 
 - The README now loads three screenshots instead of six. Each shows the same tab in light and dark mode side by side. (DOC-004)

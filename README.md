@@ -41,6 +41,8 @@ Start with **Memory pressure**. The chart covers the last 30 minutes. **Free RAM
 
 **Fastest growing** compares each app with its earliest reading in the last five minutes. **Top consumers** ranks apps by memory footprint, including compressed and swapped pages. Use the **…** menu to show or quit an app. Force Quit asks for confirmation because you can lose unsaved work. justStats never closes apps automatically.
 
+**System processes** lists up to three processes outside your account that hold at least 256 MiB, such as WindowServer, which draws every window. The list refreshes once a minute while Memory is open. justStats cannot quit these processes.
+
 ### Memory alerts
 
 Click **Enable & test** to allow notifications and send a test without filling RAM. Use **Test alert** to repeat it. If you miss a banner, check Notification Center and Focus settings.

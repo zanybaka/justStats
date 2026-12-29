@@ -35,6 +35,9 @@ struct MemorySectionView: View {
                             .font(.caption)
                     }
                 }
+                if let model = monitor.systemProcesses {
+                    SystemProcessesView(model: model, now: snapshot.current.time)
+                }
             } else {
                 Text("Reading memory usage…").foregroundStyle(.secondary)
             }
@@ -205,6 +208,43 @@ struct MemorySectionView: View {
     private func act(_ action: MemoryApp.Action, on target: MemoryApp) {
         message = target.perform(action) ? nil : "Could not contact \(target.name). It may have quit."
         monitor.refresh()
+    }
+}
+
+/// Largest processes of other users. They are read less often than the rows above,
+/// so the header says how old the numbers are.
+struct SystemProcessesView: View {
+    @ObservedObject var model: SystemProcessModel
+    let now: TimeInterval
+
+    var body: some View {
+        if let reading = model.reading, !reading.processes.isEmpty {
+            Divider()
+            HStack {
+                Text("System processes").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text(Self.updated(now - reading.time)).font(.caption).foregroundStyle(.secondary)
+            }
+            .help("Largest processes outside your account, such as macOS services. Read once a minute with the top tool. justStats cannot quit them.")
+            ForEach(reading.processes) { process in
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape.2").frame(width: 17).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(process.name).lineLimit(1).truncationMode(.middle)
+                        .help("\(process.name) (PID \(process.pid))")
+                    Spacer(minLength: 0)
+                    Text(MemoryFormat.bytes(process.bytes))
+                    Color.clear.frame(width: 24, height: 1)
+                }
+                .font(.callout)
+                .monospacedDigit()
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    static func updated(_ age: TimeInterval) -> String {
+        age < 5 ? "Updated just now" : "Updated \(MemoryFormat.duration(age)) ago"
     }
 }
 
